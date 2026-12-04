@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex 启动画面预览</title>
+<!-- Portrait and resting frame generated with the built-in ImageGen tool.
+Original character turnaround: ZipZipPipe, https://www.bilibili.com/opus/1238613841710940181.
+Blossom reference: OpenAI, https://openai.com/brand/.
+Precision anime-to-anime character likeness edit of image 1, our current Code workspace wallpaper. Image 2 is the definitive original full-size three-view reference by ZipZipPipe for the adult GPT white dragon girl. The visible person in image 1 must look unmistakably like the exact character model sheet in image 2, with its specific Japanese anime face and character design faithfully preserved. Priority order: character facial identity and silhouette from image 2; painterly composition and gentle playful over-shoulder expression from image 1; enamel OpenAI Blossom geometry from image 3. Redraw the entire head together with its adjoining collar and shoulder. Use the front and profile drawings in image 2 to match the softly rounded compact face, the small barely marked anime nose, short gently pointed jaw and small mouth, the much rounder lavender-purple eyes with gently lowered upper lids, a fine upper lash line, high eye iris visibility, and soft brows. Let one cheek lift in a little closed-mouth half-smile. Match the full STRAIGHT-ISH, SOFTLY CHOPPED SILVER-WHITE FRINGE falling over the forehead in several rounded overlapping tapered sections, side locks framing the cheeks, and one clearly readable curl of flyaway hair rising from the center crown (ahoge). The original's neat bangs cover most of her forehead. Do not retain the last version's swooped-open forehead, long angular face or exaggerated swept-back silhouette. Use the authentic two UPRIGHT ivory-and-lavender segmented dragon horns on either side of the head, one on the far side foreshortened and partially occluded. At their original recognizable attachment points they rise with slightly inward curving tips, with subtly scalloped or ridged sides; neither horn is an enormous horizontally sweeping crescent. Match her pointed elf ear. Add the authentic white silver six-loop OpenAI Blossom hair clasp along her temple in exactly the shape seen in image 3 and in the turnaround, with a tiny dropped tassel. Include one clear brief hint of her original high lavender collar and crossed silver embroidery on pearl-white fabric. The pale-violet batlike membrane wing and clothing become diffuse translucent layered watercolor as they recede into the lower and far right. Retain the right-third portrait layout, the over-shoulder glance (move her sightline gently toward the viewer, with head in a slight three-quarter view), the energetic and light youthful adult expression, clean matte near-midnight-blue left half for typography and the gauzy abstract atmosphere. Except for the cut of the bangs, keep the two long narrow animated side locks stretched out on the left of the head: the upper lock tip is near (30%, 62%), middle curl near (44%, 56%), roots near (58%, 55%); lower lock tip is near (34%, 74%), middle curl near (47%, 69%), roots near (60%, 68%). Keep their area clean and their shapes separated from one another for later motion. Keep lavender, pearl-white, periwinkle, and tiny peach rimlight, premium airy Japanese animation linework and watercolor washes, horizontal 16:9. One complete cinematic crop, no text, no UI, no extra character or decorative emblem.
+-->
+<style>
+  :root {
+    --page-padding: clamp(12px, 3vw, 36px);
+    color-scheme: dark;
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+    color: #eeebe5;
+    background: #0e1012;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: var(--page-padding); }
+  main { width: min(100%, max(260px, calc((100svh - 79px - 2 * var(--page-padding)) * 16 / 9)), 1600px); }
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 14px; font-weight: 500; color: #c1bdb6; }
+  nav { display: flex; gap: 8px; }
+  button {
+    border: 1px solid #373937; background: #191c1e; color: #e8e4dd;
+    border-radius: 7px; padding: 5px 12px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #272a2c; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #c8baa5; outline-offset: 3px; }
+  .screen {
+    position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
+    aspect-ratio: 16 / 9; background: #253659; border: 1px solid #343638; border-radius: 12px;
+  }
+  .camera, .preview-lens { position: absolute; inset: 0; pointer-events: none; }
+  .camera { background: #131719; transform-origin: 74.8% 39.9%; }
+  .finished .camera, .preview-lens { opacity: 0; }
+  .preview-lens {
+    mix-blend-mode: screen;
+    background: radial-gradient(ellipse 28% 24% at 64% 43%, #f3dcf676, transparent),
+      linear-gradient(139deg, transparent 52%, #c3a7ec38 52.6%, #ffead25e 53%, transparent 53.4%,
+        transparent 54%, #a9b9fc60 54.3%, transparent 55%);
+  }
+  .art, .plate, .memory, .portrait, .reflection, .hair-motion, .shade, .haze, .glint, .scattering, .glass {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  .plate, .portrait, .hair-motion { width: 100%; height: 100%; object-fit: cover; object-position: 70% center; }
+  .memory {
+    opacity: 0;
+    mask-image: linear-gradient(90deg, transparent 19%, #0007 31%, #000 53%);
+  }
+  .reflection {
+    opacity: 0;
+    background: url("龙娘背景-原设定版.png") 70% center / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent 44%, #000 63%, #000a 91%, transparent);
+    mix-blend-mode: screen;
+  }
+  .reflection-eye {
+    filter: blur(.4px) saturate(.72) hue-rotate(12deg);
+    clip-path: polygon(52% 54%, 98% 14%, 98% 23%, 52% 63%);
+  }
+  .reflection-smile {
+    filter: blur(1.1px) saturate(.82);
+    clip-path: polygon(56% 64%, 97% 32%, 97% 40%, 56% 72%);
+  }
+  .shade { background: linear-gradient(90deg, #0b0f1973 0%, #0b0f1940 43%, #121b2817 70%, #11172528 100%); }
+  .scattering { width: 100%; height: 100%; mix-blend-mode: screen; }
+  .haze, .glint, .glass { opacity: 0; mix-blend-mode: screen; }
+  .haze {
+    inset: -21%;
+    background:
+      radial-gradient(ellipse at 71% 43%, #99a9de74, #777bc632 34%, transparent 66%),
+      radial-gradient(ellipse 32% 18% at 56% 66%, #737ec646, transparent);
+  }
+  .glint {
+    inset: -18%;
+    background: radial-gradient(ellipse 7% 35% at 65% 42%, #e2ccab51, #b0b4bd1c 47%, transparent 100%);
+  }
+  .glass {
+    inset: -19%;
+    background: linear-gradient(128deg,
+      transparent 48%, #949de31a 51%, #a8abdf37 54.8%, #dad1ec61 55%, transparent 58%,
+      transparent 61%, #ac9ddd1b 62.5%, #eddabd63 63%, transparent 64.5%);
+    mask-image: radial-gradient(ellipse 36% 58% at 72% 46%, #000, #000c 42%, transparent 100%);
+  }
+  .lines {
+    position: absolute; top: 40%; left: 9%; margin: 0; display: grid;
+    justify-items: start; row-gap: clamp(11px, 1.55cqw, 23px);
+    color: #e9e3d7; opacity: 0; pointer-events: none;
+  }
+  .lead {
+    white-space: nowrap;
+    font: normal clamp(16px, 4.50cqw, 72px)/1.12 "Bodoni MT", "Baskerville", "Georgia", serif;
+    letter-spacing: -.045em;
+    filter: drop-shadow(0 4px 12px #080b10cc);
+  }
+  .accent {
+    display: inline-block; padding: .02em .12em .07em .02em; margin-right: -.12em;
+    color: #eee8de; font-size: 1.17em; font-style: italic;
+  }
+  @supports (background-clip: text) {
+    .accent {
+      background: linear-gradient(104deg, #aab2bf 10%, #eae6df 32%, #f8f4e8 48%, #c5ad8f 55%, #e5dfd7 67%, #aab2bf 89%) 100% 50% / 240% 100%;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+  .reply {
+    display: flex; align-items: center; gap: .85em; padding-left: .12em;
+    color: #efe4d3; white-space: nowrap;
+    font: 700 clamp(12px, 2.00cqw, 29px)/1.2 "Agency FB", "Bahnschrift", "Segoe UI", sans-serif;
+    letter-spacing: .19em; text-shadow: 0 2px 13px #090c10cc;
+  }
+  .reply::before {
+    content: ""; width: 1.7em; height: 1px;
+    background: linear-gradient(90deg, #c5ad8f33, #ddc8a8);
+  }
+  .hint { margin: 10px 0 0; font-size: 12px; color: #a5a7a7; }
+  .playing .art { animation: reveal var(--effects-duration) both; }
+  .playing .memory { animation: align-portrait var(--effects-duration) both; }
+  .playing .reflection-eye { animation: refract-eye var(--effects-duration) both; }
+  .playing .reflection-smile { animation: refract-smile var(--effects-duration) both; }
+  .playing .haze { animation: drift var(--effects-duration) both; }
+  .playing .glint { animation: refract var(--effects-duration) both; }
+  .playing .glass { animation: pass-glass var(--effects-duration) both; }
+  .playing .camera { animation: eye-dive var(--exit-duration) var(--preview-ready-at) both; }
+  .playing .preview-lens { animation: lens-pass var(--exit-duration) var(--preview-ready-at) both; }
+  .playing .lines { animation: hold var(--exit-duration) var(--preview-ready-at) both; }
+  .playing .lead { animation: lettering .64s .18s both; }
+  .playing .accent { animation: lettering-glint 1.45s .38s ease-in-out infinite alternate both; }
+  .playing .reply { animation: reply-in .44s .98s both; }
+  @keyframes reveal {
+    0% { opacity: .22; filter: blur(13px); transform: scale(1.038); }
+    19% { opacity: .53; filter: blur(7px); }
+    47.5% { opacity: .98; filter: blur(0); }
+    68%, 100% { opacity: 1; filter: blur(0); transform: scale(1); }
+  }
+  @keyframes align-portrait {
+    0%, 12.1% {
+      opacity: 0; transform: translate3d(13px, -3px, 0);
+      clip-path: polygon(86% 0, 95% 0, 76% 100%, 66% 100%);
+    }
+    25.1% {
+      opacity: .43; transform: translate3d(5px, -1px, 0);
+      clip-path: polygon(77% 0, 100% 0, 100% 100%, 52% 100%);
+    }
+    34.6%, 44.1% {
+      opacity: 1; transform: translate3d(0, 0, 0);
+      clip-path: polygon(29% 0, 100% 0, 100% 100%, 17% 100%);
+    }
+    62.3% {
+      opacity: .38; transform: translate3d(-5px, 1px, 0);
+      clip-path: polygon(75% 0, 100% 0, 88% 100%, 51% 100%);
+    }
+    79.4%, 100% {
+      opacity: 0; transform: translate3d(-13px, 3px, 0);
+      clip-path: polygon(91% 0, 97% 0, 77% 100%, 68% 100%);
+    }
+  }
+  @keyframes refract-eye {
+    0%, 11.2% { opacity: 0; transform: translate3d(20px, -7px, 0); }
+    23.4% { opacity: .45; transform: translate3d(9px, -4px, 0); }
+    36.3%, 44.1% { opacity: .02; transform: translate3d(0, 0, 0); }
+    62.3% { opacity: .28; transform: translate3d(-11px, 4px, 0); }
+    81.7%, 100% { opacity: 0; transform: translate3d(-19px, 6px, 0); }
+  }
+  @keyframes refract-smile {
+    0%, 17.3% { opacity: 0; transform: translate3d(-15px, 6px, 0); }
+    27.7% { opacity: .33; transform: translate3d(-6px, 2px, 0); }
+    37.2%, 44.1% { opacity: 0; transform: translate3d(0, 0, 0); }
+    64.6% { opacity: .25; transform: translate3d(10px, -4px, 0); }
+    86.3%, 100% { opacity: 0; transform: translate3d(17px, -7px, 0); }
+  }
+  @keyframes drift {
+    0% { opacity: 0; transform: translate3d(3%, 3%, 0) rotate(-7deg) scale(1.03); }
+    21.6% { opacity: .55; }
+    42.4% { opacity: .43; }
+    100% { opacity: 0; transform: translate3d(-5%, -3%, 0) rotate(-2deg) scale(1.07); }
+  }
+  @keyframes refract {
+    0%, 6.9% { opacity: 0; transform: translateX(-13%) rotate(25deg); }
+    32% { opacity: .86; }
+    73.7%, 100% { opacity: 0; transform: translateX(15%) rotate(31deg); }
+  }
+  @keyframes pass-glass {
+    0%, 16.4% { opacity: 0; transform: translate3d(14%, 4%, 0) rotate(3deg); }
+    33.7% { opacity: .65; }
+    53.2% { opacity: .39; }
+    86.3%, 100% { opacity: 0; transform: translate3d(-6%, -3%, 0) rotate(-1deg); }
+  }
+  @keyframes hold {
+    0%, 7% { opacity: 1; filter: blur(0); }
+    56%, 100% { opacity: 0; filter: blur(2px); transform: translate(3cqw, -.7cqw); }
+  }
+  @keyframes eye-dive {
+    0% { opacity: 1; transform: none; }
+    27% { opacity: 1; transform: translate(-3%, -.2%) rotate(-.7deg) scale(1.32); }
+    100% { opacity: 0; transform: translate(-22%, 6.1%) rotate(-4.6deg) scale(3.35); }
+  }
+  @keyframes lens-pass {
+    0% { opacity: 0; transform: translate(13%, 5%) scale(.88); }
+    44% { opacity: .77; }
+    100% { opacity: 0; transform: translate(-12%, 3%) scale(1.28); }
+  }
+  @keyframes lettering {
+    from { opacity: 0; transform: translateY(6px); filter: blur(4px) drop-shadow(0 4px 12px #080b10cc); }
+    to { opacity: 1; transform: translateY(0); filter: blur(0) drop-shadow(0 4px 12px #080b10cc); }
+  }
+  @keyframes lettering-glint {
+    from { background-position: 100% 50%; }
+    to { background-position: 16% 50%; }
+  }
+  @keyframes reply-in {
+    from { opacity: 0; transform: translateX(-5px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @media (max-width: 570px) {
+    main { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .playing .art, .playing .haze, .playing .glint, .playing .glass, .playing .lines,
+    .playing .memory, .playing .reflection-eye, .playing .reflection-smile,
+    .playing .lead, .playing .accent, .playing .reply,
+    .playing .camera, .playing .preview-lens { animation: none; }
+    .playing .lines { opacity: 1; }
+    .playing .work { visibility: hidden; }
+  }
+</style>
+<!-- Resting frame prompt:
+Make a precise EDIT to this 16:9 Japanese anime Dragon Girl wallpaper. This is the RESTING FRAME that will appear after a brief fully legible view of exactly the supplied portrait. It should be a major shift to A+C: oblique refracted image fragments plus impressionistic temporal afterimages. Keep the same right-weighted framing, the same pearl-lavender twilight hues and the same matte deep navy left half with low contrast for UI. Keep the small identifiable fragments in spatial registration with the original pose as closely as possible. The image on first glance is an elegant abstract hand-painted composition of 2–3 wide translucent oblique planes with soft painterly edges; on second glance it contains recognizable character clues. Preserve ONLY these clear character anchors in the far-right half: a short piece of the outer ridged ivory dragon horn near upper-right with the silhouette of exactly the same segmented horn, pale ends of two silver wavy locks around middle-right (some running faintly left as in the input), and the familiar silver OpenAI GPT six-loop Blossom hair clasp at its same upper temple position, dimmed and half-revealed along a refracting edge. Its design is six tightly braided rounded loops and a central hexagon, not a new gold shape. Completely lose the readable eye, smile, and continuous facial outline in the RESTING FRAME, including no clear eye or lip line. In the same region where the face used to be, visualize one short shifted echo of pearl-light color and another much softer cool lavender echo placed slightly farther away, with an abstract interrupted pale crescent where the cheek once was, without facial anatomy. Break the lines of the body, far horn, wing and shoulder into broad, offset translucent brush fields. Make the overlap boundaries angle across the former eye and nose area, then dissolve into dry-brush grain and quiet defocused watercolor wash along the bottom-right. Suggest real optical displacement by sliding a few matching contour fragments several pixels sideways along the two broad edges; use one tiny blue-violet fringe on an ivory reflection and controlled ink shadows. Make the right side rich and layered, calm enough to leave in a daily creative workspace; preserve some playful lightness with pearl shadows and lavender refracted highlights. Strong impressionist abstraction, premium hand-painted Japanese animation background art, still air and negative space. The left half is almost all matte dark navy and the lower center stays quiet. No web of cracks or shards, no full unobscured anime face, no distinct eye, no mouth, no complete head silhouette, no 3D, no glossy effects, no particles in the static raster, no text, no interface. Maintain exact same wide framing and keep the art high quality.
+-->
+<!-- Resting frame eye detail:
+Ultra-local edit to IMAGE 1, the approved abstract blue and lilac painterly resting frame for a 16:9 desktop. IMAGE 2 is the matching fully detailed dragon girl's portrait. Image 2 is an eye-design reference only. Keep image 1 as the canvas and preserve it pixel-close everywhere except a single tiny window near x=74.7% and y=40% of the full frame, slightly below and to the left of the Blossom hair clasp. Make one sole change: very subtly bring back a partial glimpse of the same lavender-purple eye from image 2 behind the translucent diagonal optical wash. In the brief thin opening in the wash, paint a short section of the fine, dark muted lavender upper eyelid and about one third to one half of the violet iris with a restrained tiny reflection. The top/right of the visible fragment can be slightly clearer and its lower/left part should be swallowed by the existing pale lavender reflection. The whole impression of an eye is small and atmospheric, approximately 45–65 pixels wide at 1672 pixels canvas width; it is legible on a second look. Match the perspective, scale and eye line from image 2. The eye should sit beneath the reflection, quiet and non-graphic, not printed on top of it. Keep the existing large oblique bands, lost face shape, fragmented silver hairs, hair ornament and crown horn exactly as in image 1. Preserve the existing brush grain, blue-indigo left negative space, colors, silhouetted shapes, lighting balance and crop. Leave the rest of the face completely abstract, with no visible second eye, no nose, no lips, no restored cheek or jaw contour, no reintroduced eyebrows or face shading. No text, no added objects, no restyling. The near-invisible, incomplete eye is the only new character clue. Preserve the exact composition and wide format.
+-->
+<main>
+  <header>
+    <h1>Codex 启动画面预览</h1>
+    <nav aria-label="播放控制">
+      <button id="replay" type="button">重播</button>
+      <button id="skip" type="button">看静帧</button>
+    </nav>
+  </header>
+  <section class="screen" aria-label="启动动画">
+    <div class="camera">
+      <div class="art">
+        <img class="plate" src="龙娘背景-折射余像-紫瞳.png" alt="">
+        <div class="memory">
+          <img class="portrait" src="龙娘背景-原设定版.png" alt="">
+          <canvas class="hair-motion" aria-hidden="true" hidden></canvas>
+        </div>
+        <div class="reflection reflection-eye" aria-hidden="true"></div>
+        <div class="reflection reflection-smile" aria-hidden="true"></div>
+      </div>
+      <div class="shade"></div>
+      <div class="haze"></div>
+      <div class="glint"></div>
+      <canvas class="scattering" aria-hidden="true" hidden></canvas>
+      <div class="glass"></div>
+    </div>
+    <div class="preview-lens" aria-hidden="true"></div>
+    <p class="lines" lang="en">
+      <span class="lead">Bring me the <em class="accent">impossible.</em></span>
+      <span class="reply">We’ll start there.</span>
+    </p>
+  </section>
+  <p class="hint" id="status" aria-live="polite">启动动画预览</p>
+</main>
+<script>
+  const screen = document.querySelector('.screen');
+  const plate = document.querySelector('.plate');
+  const portrait = document.querySelector('.portrait');
+  const hairLayer = document.querySelector('.hair-motion');
+  const hair = hairLayer.getContext('2d');
+  const scattering = document.querySelector('.scattering');
+  const light = scattering.getContext('2d');
+  const status = document.querySelector('#status');
+  const previewReadyAt = 3000;
+  const exitDuration = 1200;
+  const introDuration = previewReadyAt + exitDuration;
+  const effectsDuration = introDuration - 500;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  screen.style.setProperty('--preview-ready-at', `${previewReadyAt}ms`);
+  screen.style.setProperty('--exit-duration', `${exitDuration}ms`);
+  screen.style.setProperty('--effects-duration', `${effectsDuration}ms`);
+
+  const clamped = value => Math.min(1, Math.max(0, value));
+  const smooth = value => {
+    const fraction = clamped(value);
+    return fraction * fraction * (3 - 2 * fraction);
+  };
+  const particleColors = ['#eff3ff', '#d1c7f7', '#adbddf', '#ead2a9'];
+  let seed = 9317;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const particles = Array.from({ length: 560 }, (_, index) => {
+    const along = random() * 1.12 - .06;
+    return {
+      along,
+      ribbon: index % 3 - 1,
+      offset: random() + random() + random() - 1.5,
+      curl: random() * 6.28,
+      start: .05 + .20 * (1 - along) + random() * .14,
+      duration: .36 + random() * .34,
+      size: .42 + random() ** 1.7 * 1.48,
+      brightness: .27 + random() * .53,
+      color: particleColors[index % particleColors.length],
+      sliver: random() < .09,
+    };
+  });
+  // Coordinates follow the two long locks in the wallpaper, clear of the expression and ornament.
+  const hairLocks = [
+    { left: .256, right: .600, top: .487, bottom: .673, amplitude: 21, phase: .30 },
+    { left: .302, right: .615, top: .636, bottom: .810, amplitude: 18, phase: -.95 },
+  ];
+  const hairEdges = {
+    left: Math.min(...hairLocks.map(lock => lock.left)),
+    right: Math.max(...hairLocks.map(lock => lock.right)),
+    top: Math.min(...hairLocks.map(lock => lock.top)),
+    bottom: Math.max(...hairLocks.map(lock => lock.bottom)),
+  };
+  let effectsFrame;
+  let scheduledFinish;
+  let manualControl = false;
+
+  function paintScattering(progress) {
+    const width = scattering.clientWidth;
+    const height = scattering.clientHeight;
+    if (!width || !height) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (scattering.width !== pixelWidth || scattering.height !== pixelHeight) {
+      scattering.width = pixelWidth;
+      scattering.height = pixelHeight;
+    }
+    light.clearRect(0, 0, pixelWidth, pixelHeight);
+    light.save();
+    light.scale(pixelWidth / width, pixelHeight / height);
+    light.globalCompositeOperation = 'lighter';
+
+    const fade = 1 - smooth((progress - .68) / .28);
+    const scale = Math.max(.56, Math.min(1.65, width / 1010));
+    for (const particle of particles) {
+      const age = (progress - particle.start) / particle.duration;
+      if (age <= 0 || age >= 1) continue;
+      const depth = (particle.ribbon + 1) * .5;
+      const scatter = age * (2 - age) * (.79 + .38 * depth);
+      const along = particle.along - scatter * .11;
+      const curl = Math.sin(along * 12 + particle.curl + scatter * 1.9);
+      const x = width * (.945 - .33 * along + particle.ribbon * (.015 + scatter * .045) +
+        particle.offset * (.028 + scatter * .19) - scatter * .11 + curl * .016 * scatter);
+      const y = height * (along + particle.offset * .13 * scatter + curl * .016);
+      const size = scale * particle.size * (.78 + .40 * depth) * (1 - .32 * age);
+      light.globalAlpha = fade * particle.brightness * (.72 + .28 * depth) *
+        smooth(age / .17) * (1 - smooth((age - .39) / .61));
+      light.fillStyle = particle.color;
+      if (particle.sliver) {
+        light.strokeStyle = particle.color;
+        light.lineWidth = size * .62;
+        light.beginPath();
+        light.moveTo(x, y);
+        light.lineTo(x + size * (4 + scatter * 4), y - size * (1.4 + scatter * 3));
+        light.stroke();
+      } else {
+        light.beginPath();
+        light.arc(x, y, size, 0, Math.PI * 2);
+        light.fill();
+      }
+    }
+    light.restore();
+  }
+
+  function paintHair(progress) {
+    const { width, height } = hairLayer;
+    const wipeLeft = Math.floor(width * hairEdges.left);
+    const wipeTop = Math.floor(height * hairEdges.top);
+    hair.clearRect(wipeLeft, wipeTop, Math.ceil(width * hairEdges.right) - wipeLeft,
+      Math.ceil(height * hairEdges.bottom) - wipeTop);
+    const wind = smooth((progress - .14) / .18) * (1 - smooth((progress - .68) / .28));
+    if (wind === 0) return;
+
+    for (const lock of hairLocks) {
+      const start = Math.round(width * lock.left);
+      const end = Math.round(width * lock.right);
+      const top = Math.round(height * lock.top);
+      const bottom = Math.round(height * lock.bottom);
+      const margin = Math.round((bottom - top) * .23);
+      const middle = bottom - top - 2 * margin;
+
+      // Stretch the dark space around the moving strand so the patch meets the still frame at its edges.
+      for (let x = start; x < end; x += 5) {
+        const strip = Math.min(5, end - x);
+        const length = (x + strip * .5 - start) / (end - start);
+        const tip = smooth(length / .10) * (1 - smooth((length - .10) / .90));
+        const wave = Math.sin(progress * 9.9 + length * 3.1 + lock.phase);
+        const shift = wind * tip * lock.amplitude * wave * width / 1672;
+        if (Math.abs(shift) < .1) continue;
+
+        hair.drawImage(portrait, x, top, strip, margin, x, top, strip, margin + shift);
+        hair.drawImage(portrait, x, top + margin, strip, middle, x, top + margin + shift, strip, middle);
+        hair.drawImage(portrait, x, bottom - margin, strip, margin, x, bottom - margin + shift, strip, margin - shift);
+      }
+    }
+  }
+
+  function paintIntroEffects(elapsed) {
+    const openingDuration = 1640;
+    const originalEffectsDuration = 3200;
+    const dissolveProgress = clamped((elapsed - openingDuration) / (effectsDuration - openingDuration));
+    const time = Math.min(elapsed, openingDuration) + dissolveProgress * (originalEffectsDuration - openingDuration);
+    const progress = time / originalEffectsDuration;
+    if (!hairLayer.hidden) paintHair(progress);
+    if (!scattering.hidden) paintScattering(progress);
+  }
+
+  function stopEffects() {
+    cancelAnimationFrame(effectsFrame);
+    scattering.hidden = true;
+    hairLayer.hidden = true;
+    light?.clearRect(0, 0, scattering.width, scattering.height);
+    hair?.clearRect(0, 0, hairLayer.width, hairLayer.height);
+  }
+
+  function startEffects() {
+    if (reducedMotion.matches) return;
+    const animateHair = Boolean(hair && portrait.complete && portrait.naturalWidth && portrait.naturalHeight);
+    if (!light && !animateHair) return;
+    scattering.hidden = !light;
+    hairLayer.hidden = !animateHair;
+    if (animateHair) {
+      hairLayer.width = portrait.naturalWidth;
+      hairLayer.height = portrait.naturalHeight;
+    }
+    const start = performance.now();
+    function tick(now) {
+      const elapsed = now - start;
+      paintIntroEffects(elapsed);
+      if (elapsed < effectsDuration) effectsFrame = requestAnimationFrame(tick);
+    }
+    effectsFrame = requestAnimationFrame(tick);
+  }
+
+  function showStill() {
+    clearTimeout(scheduledFinish);
+    stopEffects();
+    screen.classList.remove('playing');
+    screen.classList.add('finished');
+    status.textContent = '片头结束';
+  }
+
+  function replay() {
+    clearTimeout(scheduledFinish);
+    stopEffects();
+    screen.classList.remove('playing', 'finished');
+    void screen.offsetWidth;
+    screen.classList.add('playing');
+    startEffects();
+    status.textContent = '正在播放启动画面';
+    scheduledFinish = setTimeout(showStill, introDuration);
+  }
+
+  document.querySelector('#replay').addEventListener('click', () => {
+    manualControl = true;
+    replay();
+  });
+  document.querySelector('#skip').addEventListener('click', () => {
+    manualControl = true;
+    showStill();
+  });
+
+  Promise.all([plate.decode(), portrait.decode()]).then(() => {
+    if (!manualControl && !reducedMotion.matches) replay();
+  }).catch(() => {
+    if (!manualControl) status.textContent = '画面载入失败，请将预览和两张底图放在同一文件夹。';
+  });
+</script>
+</html>
