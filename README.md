@@ -88,5 +88,6 @@ csc /nologo /target:winexe /platform:anycpu /optimize+ /main:DragonTray /win32ic
 - OpenAI Blossom 品牌图形参考：[OpenAI Brand](https://openai.com/brand/)。
 - Codex 和 ChatGPT 名称及相关商标属于其各自权利人。本项目为非官方爱好者美化项目。
 
-`source` 下的程序源码及其预编译程序以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。该许可证不涵盖插画、图片、视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。
+本仓库的程序源代码（`.cs`、`.mjs` 和 `龙娘启动预览.html`）及预编译程序 `CodexDragon.exe` 以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。MIT 许可证不涵盖图标、插画、PNG 图片、MP4 视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。
+
 
