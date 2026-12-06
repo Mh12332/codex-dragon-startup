@@ -48,7 +48,7 @@ try {
       main { width: 1280px; }
       header, .hint { display: none !important; }
       .screen { width: 1280px; height: 720px; border: 0; border-radius: 0; }
-      ${plateOnly ? '.lines, .preview-lens { display: none !important; } .camera { animation: none !important; }' : ''}
+      ${plateOnly ? '.lines, .preview-lens, .transition-trail, .waiting-light, .crystal-tile { display: none !important; } .camera, .plate { animation: none !important; }' : ''}
     \`;
     document.head.append(style);
     screen.classList.remove('finished');
@@ -61,6 +61,14 @@ try {
     if (!window.renderAnimations.length) throw new Error('Missing timeline animations.');
     window.renderAnimations.forEach((animation) => animation.pause());
     await document.fonts.ready;
+    ${plateOnly ? `
+    window.renderAnimations.forEach((animation) => { animation.currentTime = effectsDuration + 100; });
+    const memory = screen.querySelector('.memory');
+    const facets = [...screen.querySelectorAll('.crystal-tile')];
+    if (getComputedStyle(memory).opacity !== '1' || facets.some(tile => getComputedStyle(tile).display !== 'none')) {
+      throw new Error('The waiting plate must end on the clean portrait before live refraction.');
+    }
+    ` : ''}
     return ${plateOnly ? 'effectsDuration + 100' : 'introDuration'};
   })()`);
 

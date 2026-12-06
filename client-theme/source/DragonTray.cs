@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -17,7 +17,8 @@ static class DragonTray
     static int Main(string[] args)
     {
         if (args.Contains("--check-assets"))
-            return File.Exists(DragonContext.IntroPath) && File.Exists(DragonContext.StillPath) ? 0 : 1;
+            return File.Exists(DragonContext.IntroPath) && File.Exists(DragonContext.StillPath) &&
+                File.Exists(DragonContext.PortraitPath) ? 0 : 1;
 
         bool firstInstance;
         using (var gate = new Mutex(true, @"Local\CodexDragon.Launcher", out firstInstance))
@@ -50,15 +51,19 @@ sealed class DragonContext : ApplicationContext
     static readonly string Config = Path.Combine(Folder, "config.json");
     internal static readonly string IntroPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-plate.mp4");
     internal static readonly string StillPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-eye.png");
+    internal static readonly string PortraitPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-portrait.png");
     static readonly TimeSpan StartupWindow = TimeSpan.FromSeconds(25);
     readonly EventWaitHandle toggleSignal = new EventWaitHandle(false, EventResetMode.AutoReset, DragonTray.ToggleEvent);
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 120 };
     readonly ToolStripMenuItem animate = new ToolStripMenuItem("启动 Codex 时播放片头");
+    readonly ToolStripMenuItem sound = new ToolStripMenuItem("播放片头声音");
+    readonly ToolStripMenuItem decoration = new ToolStripMenuItem("侧栏插画与顶部淡光");
     readonly ToolStripMenuItem startup = new ToolStripMenuItem("随 Windows 登录启动");
     readonly NotifyIcon tray;
     readonly Preferences prefs = ReadPreferences();
     readonly DateTime watchingSince = DateTime.UtcNow;
 
+    ChromeDecoration chrome;
     VideoIntro intro;
     IntPtr window;
     DateTime hostStarted;
@@ -68,8 +73,21 @@ sealed class DragonContext : ApplicationContext
     {
         var menu = new ContextMenuStrip();
         animate.Click += delegate { ToggleIntro(); };
+        sound.Click += delegate {
+            prefs.SoundEnabled = !prefs.SoundEnabled;
+            if (!TrySave()) prefs.SoundEnabled = !prefs.SoundEnabled;
+            if (!prefs.SoundEnabled && intro != null) intro.Mute();
+            UpdateMenu();
+        };
+        decoration.Click += delegate {
+            prefs.DecorateChrome = !prefs.DecorateChrome;
+            if (!TrySave()) prefs.DecorateChrome = !prefs.DecorateChrome;
+            if (!prefs.DecorateChrome) CloseDecoration();
+            UpdateMenu();
+            Tick();
+        };
         startup.Click += delegate { ToggleStartup(); };
-        menu.Items.AddRange(new ToolStripItem[] { animate, startup, new ToolStripSeparator() });
+        menu.Items.AddRange(new ToolStripItem[] { animate, sound, decoration, startup, new ToolStripSeparator() });
         menu.Items.Add("打开 Codex", null, delegate {
             Process.Start("explorer.exe", @"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App");
         });
@@ -102,6 +120,12 @@ sealed class DragonContext : ApplicationContext
                 DateTime.UtcNow - hostStarted < StartupWindow;
         }
 
+        if (prefs.DecorateChrome)
+        {
+            if (chrome == null) chrome = new ChromeDecoration(StillPath);
+            chrome.Follow(window, pendingIntro || (intro != null && !intro.IsClosed));
+        }
+
         if (!pendingIntro) return;
         if (host == null || DateTime.UtcNow - hostStarted >= StartupWindow)
         {
@@ -113,7 +137,7 @@ sealed class DragonContext : ApplicationContext
         pendingIntro = false;
         try
         {
-            intro = new VideoIntro(IntroPath, StillPath, window);
+            intro = new VideoIntro(IntroPath, PortraitPath, StillPath, window, prefs.SoundEnabled);
             intro.Open();
         }
         catch (Exception ex)
@@ -126,12 +150,9 @@ sealed class DragonContext : ApplicationContext
     void ToggleIntro()
     {
         prefs.Animate = !prefs.Animate;
-        try { Save(); }
-        catch (SystemException ex)
+        if (!TrySave())
         {
-            if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
             prefs.Animate = !prefs.Animate;
-            MessageBox.Show(ex.Message, "无法保存片头设置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -143,6 +164,13 @@ sealed class DragonContext : ApplicationContext
         UpdateMenu();
     }
 
+    void CloseDecoration()
+    {
+        if (chrome == null) return;
+        chrome.Dispose();
+        chrome = null;
+    }
+
     void CloseIntro()
     {
         if (intro != null && !intro.IsClosed) intro.Close();
@@ -152,6 +180,8 @@ sealed class DragonContext : ApplicationContext
     void UpdateMenu()
     {
         animate.Checked = prefs.Animate;
+        sound.Checked = prefs.SoundEnabled;
+        decoration.Checked = prefs.DecorateChrome;
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
             startup.Checked = key != null && key.GetValue(RunName) != null;
         tray.Text = "Codex 龙娘 · 片头" + (prefs.Animate ? "开启" : "关闭");
@@ -174,11 +204,22 @@ sealed class DragonContext : ApplicationContext
         catch (ArgumentException) { return new Preferences(); }
     }
 
-    void Save()
+    bool TrySave()
+    {
+        try { Save(prefs); return true; }
+        catch (SystemException ex)
+        {
+            if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
+            MessageBox.Show(ex.Message, "无法保存片头设置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
+    static void Save(Preferences settings)
     {
         Directory.CreateDirectory(Folder);
         var temporary = Config + ".tmp";
-        File.WriteAllText(temporary, Json.Serialize(prefs));
+        File.WriteAllText(temporary, Json.Serialize(settings));
         if (File.Exists(Config)) File.Replace(temporary, Config, null);
         else File.Move(temporary, Config);
     }
@@ -186,6 +227,7 @@ sealed class DragonContext : ApplicationContext
     protected override void ExitThreadCore()
     {
         poll.Dispose();
+        CloseDecoration();
         CloseIntro();
         toggleSignal.Dispose();
         tray.Visible = false;
@@ -196,7 +238,14 @@ sealed class DragonContext : ApplicationContext
     public sealed class Preferences
     {
         public bool Animate { get; set; }
-        public Preferences() { Animate = true; }
+        public bool SoundEnabled { get; set; }
+        public bool DecorateChrome { get; set; }
+        public Preferences()
+        {
+            Animate = true;
+            SoundEnabled = true;
+        }
+
     }
 }
 
@@ -206,6 +255,7 @@ static class NativeWindowApi
     struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
@@ -214,6 +264,12 @@ static class NativeWindowApi
     static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect value);
+
+    public static Rectangle OuterFrame(IntPtr hwnd)
+    {
+        Rect r;
+        return GetWindowRect(hwnd, out r) ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
+    }
 
     public static Rectangle Frame(IntPtr hwnd)
     {

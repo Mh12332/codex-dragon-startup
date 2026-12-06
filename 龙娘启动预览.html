@@ -21,7 +21,7 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
   main { width: min(100%, max(260px, calc((100svh - 79px - 2 * var(--page-padding)) * 16 / 9)), 1600px); }
   header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
   h1 { margin: 0; font-size: 14px; font-weight: 500; color: #c1bdb6; }
-  nav { display: flex; gap: 8px; }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; }
   button {
     border: 1px solid #373937; background: #191c1e; color: #e8e4dd;
     border-radius: 7px; padding: 5px 12px; font: inherit; cursor: pointer;
@@ -32,16 +32,26 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
     position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
     aspect-ratio: 16 / 9; background: #253659; border: 1px solid #343638; border-radius: 12px;
   }
-  .camera, .preview-lens { position: absolute; inset: 0; pointer-events: none; }
+  .camera, .preview-lens, .waiting-light { position: absolute; inset: 0; pointer-events: none; }
+  .waiting-light {
+    opacity: 0;
+    background: radial-gradient(ellipse 16% 4% at 55% 63%, #e3cef543, transparent 83%);
+    mix-blend-mode: screen;
+  }
   .camera { background: #131719; transform-origin: 74.8% 39.9%; }
   .finished .camera, .preview-lens { opacity: 0; }
   .preview-lens {
     mix-blend-mode: screen;
-    background: radial-gradient(ellipse 28% 24% at 64% 43%, #f3dcf676, transparent),
-      linear-gradient(139deg, transparent 52%, #c3a7ec38 52.6%, #ffead25e 53%, transparent 53.4%,
-        transparent 54%, #a9b9fc60 54.3%, transparent 55%);
+    background: radial-gradient(ellipse 26% 9% at 22% 78%, #b9bafb42, transparent 77%),
+      radial-gradient(ellipse 13% 10% at 82% 14%, #f0e1fb57, transparent 76%);
   }
-  .art, .plate, .memory, .portrait, .reflection, .hair-motion, .shade, .haze, .glint, .scattering, .glass {
+  .transition-trail {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+    mix-blend-mode: screen;
+    background: radial-gradient(ellipse 1.1% .45% at 57% 47%, #fff2dae0, transparent 86%);
+    filter: blur(.35px);
+  }
+  .art, .plate, .memory, .portrait, .reflection, .hair-motion, .shade, .haze, .scattering {
     position: absolute; inset: 0; pointer-events: none;
   }
   .plate, .portrait, .hair-motion { width: 100%; height: 100%; object-fit: cover; object-position: 70% center; }
@@ -49,39 +59,39 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
     opacity: 0;
     mask-image: linear-gradient(90deg, transparent 19%, #0007 31%, #000 53%);
   }
+  .crystal-tile {
+    position: absolute; inset: 0; opacity: 0; pointer-events: none;
+    background: url("龙娘背景-折射余像-紫瞳.png") 70% center / cover no-repeat;
+    clip-path: polygon(var(--lt) 0, var(--rt) 0, var(--rm) 44%, var(--rb) 100%,
+      var(--lb) 100%, var(--lm) 44%);
+  }
+  .crystal-tile::before {
+    content: ""; position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(ellipse 30% 54% at var(--rm) 43%, #e8d6fa67, transparent 78%);
+  }
+  .crystal-tile:nth-child(1) { --lt: 0%; --lm: 0%; --lb: 0%; --rt: 26%; --rm: 18%; --rb: 39%; --offset: 22ms; }
+  .crystal-tile:nth-child(2) { --lt: 26%; --lm: 18%; --lb: 39%; --rt: 44%; --rm: 56%; --rb: 62%; --offset: 136ms; }
+  .crystal-tile:nth-child(3) { --lt: 44%; --lm: 56%; --lb: 62%; --rt: 73%; --rm: 67%; --rb: 86%; --offset: 250ms; }
+  .crystal-tile:nth-child(4) { --lt: 73%; --lm: 67%; --lb: 86%; --rt: 100%; --rm: 100%; --rb: 100%; --offset: 364ms; }
   .reflection {
     opacity: 0;
     background: url("龙娘背景-原设定版.png") 70% center / cover no-repeat;
-    mask-image: linear-gradient(90deg, transparent 44%, #000 63%, #000a 91%, transparent);
+    mask-image: linear-gradient(139deg, transparent 39%, #0004 46%, #000a 50%, #0003 54%, transparent 61%),
+      radial-gradient(ellipse 33% 57% at 72% 47%, #000 20%, transparent 100%);
+    mask-size: 185% 185%, 100% 100%;
+    mask-composite: intersect;
+    filter: blur(.7px) saturate(.83) hue-rotate(13deg);
     mix-blend-mode: screen;
-  }
-  .reflection-eye {
-    filter: blur(.4px) saturate(.72) hue-rotate(12deg);
-    clip-path: polygon(52% 54%, 98% 14%, 98% 23%, 52% 63%);
-  }
-  .reflection-smile {
-    filter: blur(1.1px) saturate(.82);
-    clip-path: polygon(56% 64%, 97% 32%, 97% 40%, 56% 72%);
   }
   .shade { background: linear-gradient(90deg, #0b0f1973 0%, #0b0f1940 43%, #121b2817 70%, #11172528 100%); }
   .scattering { width: 100%; height: 100%; mix-blend-mode: screen; }
-  .haze, .glint, .glass { opacity: 0; mix-blend-mode: screen; }
+  .haze { opacity: 0; mix-blend-mode: screen; }
   .haze {
     inset: -21%;
     background:
       radial-gradient(ellipse at 71% 43%, #99a9de74, #777bc632 34%, transparent 66%),
-      radial-gradient(ellipse 32% 18% at 56% 66%, #737ec646, transparent);
-  }
-  .glint {
-    inset: -18%;
-    background: radial-gradient(ellipse 7% 35% at 65% 42%, #e2ccab51, #b0b4bd1c 47%, transparent 100%);
-  }
-  .glass {
-    inset: -19%;
-    background: linear-gradient(128deg,
-      transparent 48%, #949de31a 51%, #a8abdf37 54.8%, #dad1ec61 55%, transparent 58%,
-      transparent 61%, #ac9ddd1b 62.5%, #eddabd63 63%, transparent 64.5%);
-    mask-image: radial-gradient(ellipse 36% 58% at 72% 46%, #000, #000c 42%, transparent 100%);
+      radial-gradient(ellipse 32% 18% at 56% 66%, #737ec646, transparent),
+      radial-gradient(ellipse 21% 3% at 70% 65%, #d7cdf84a, transparent 88%);
   }
   .lines {
     position: absolute; top: 40%; left: 9%; margin: 0; display: grid;
@@ -117,14 +127,17 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
   }
   .hint { margin: 10px 0 0; font-size: 12px; color: #a5a7a7; }
   .playing .art { animation: reveal var(--effects-duration) both; }
+  .playing .plate { animation: waiting-breath 3.6s 3.7s ease-in-out infinite alternate; }
   .playing .memory { animation: align-portrait var(--effects-duration) both; }
-  .playing .reflection-eye { animation: refract-eye var(--effects-duration) both; }
-  .playing .reflection-smile { animation: refract-smile var(--effects-duration) both; }
+  .playing .crystal-tile { animation: facet-show 410ms calc(var(--preview-ready-at) + var(--offset)) ease-in-out both; }
+  .playing .crystal-tile::before { animation: facet-glint 410ms calc(var(--preview-ready-at) + var(--offset)) ease-in-out both; }
+  .playing .reflection { animation: glass-sweep var(--effects-duration) both; }
+  .playing .waiting-light { animation: light-drift 3.4s ease-in-out infinite alternate,
+    light-in .8s .95s both, light-out var(--exit-duration) var(--preview-ready-at) forwards; }
   .playing .haze { animation: drift var(--effects-duration) both; }
-  .playing .glint { animation: refract var(--effects-duration) both; }
-  .playing .glass { animation: pass-glass var(--effects-duration) both; }
-  .playing .camera { animation: eye-dive var(--exit-duration) var(--preview-ready-at) both; }
+  .playing .camera { animation: eye-dive var(--exit-duration) var(--preview-ready-at) cubic-bezier(.32,0,.48,1) both, camera-fade var(--exit-duration) var(--preview-ready-at) linear both; }
   .playing .preview-lens { animation: lens-pass var(--exit-duration) var(--preview-ready-at) both; }
+  .playing .transition-trail { animation: trail-pass var(--exit-duration) var(--preview-ready-at) both; }
   .playing .lines { animation: hold var(--exit-duration) var(--preview-ready-at) both; }
   .playing .lead { animation: lettering .64s .18s both; }
   .playing .accent { animation: lettering-glint 1.45s .38s ease-in-out infinite alternate both; }
@@ -135,41 +148,32 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
     47.5% { opacity: .98; filter: blur(0); }
     68%, 100% { opacity: 1; filter: blur(0); transform: scale(1); }
   }
+  @keyframes waiting-breath {
+    from { transform: scale(1); }
+    to { transform: scale(1.012) translate3d(-.18%, -.12%, 0); }
+  }
   @keyframes align-portrait {
-    0%, 12.1% {
-      opacity: 0; transform: translate3d(13px, -3px, 0);
-      clip-path: polygon(86% 0, 95% 0, 76% 100%, 66% 100%);
-    }
-    25.1% {
-      opacity: .43; transform: translate3d(5px, -1px, 0);
-      clip-path: polygon(77% 0, 100% 0, 100% 100%, 52% 100%);
-    }
-    34.6%, 44.1% {
-      opacity: 1; transform: translate3d(0, 0, 0);
-      clip-path: polygon(29% 0, 100% 0, 100% 100%, 17% 100%);
-    }
-    62.3% {
-      opacity: .38; transform: translate3d(-5px, 1px, 0);
-      clip-path: polygon(75% 0, 100% 0, 88% 100%, 51% 100%);
-    }
-    79.4%, 100% {
-      opacity: 0; transform: translate3d(-13px, 3px, 0);
-      clip-path: polygon(91% 0, 97% 0, 77% 100%, 68% 100%);
-    }
+    0%, 12% { opacity: 0; }
+    37%, 100% { opacity: 1; }
   }
-  @keyframes refract-eye {
-    0%, 11.2% { opacity: 0; transform: translate3d(20px, -7px, 0); }
-    23.4% { opacity: .45; transform: translate3d(9px, -4px, 0); }
-    36.3%, 44.1% { opacity: .02; transform: translate3d(0, 0, 0); }
-    62.3% { opacity: .28; transform: translate3d(-11px, 4px, 0); }
-    81.7%, 100% { opacity: 0; transform: translate3d(-19px, 6px, 0); }
+  @keyframes facet-show {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
-  @keyframes refract-smile {
-    0%, 17.3% { opacity: 0; transform: translate3d(-15px, 6px, 0); }
-    27.7% { opacity: .33; transform: translate3d(-6px, 2px, 0); }
-    37.2%, 44.1% { opacity: 0; transform: translate3d(0, 0, 0); }
-    64.6% { opacity: .25; transform: translate3d(10px, -4px, 0); }
-    86.3%, 100% { opacity: 0; transform: translate3d(17px, -7px, 0); }
+  @keyframes facet-glint {
+    0%, 100% { opacity: 0; }
+    48% { opacity: 1; }
+  }
+  @keyframes light-drift {
+    from { transform: translate(-8%, -3%); }
+    to { transform: translate(10%, 4%); }
+  }
+  @keyframes light-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes light-out { 0% { opacity: 1; } 55%, 100% { opacity: 0; } }
+  @keyframes glass-sweep {
+    0%, 12% { opacity: 0; mask-position: 100% 4%, center; transform: translate3d(7px, -3px, 0); }
+    40% { opacity: .38; }
+    87%, 100% { opacity: 0; mask-position: 0% 96%, center; transform: translate3d(-8px, 3px, 0); }
   }
   @keyframes drift {
     0% { opacity: 0; transform: translate3d(3%, 3%, 0) rotate(-7deg) scale(1.03); }
@@ -177,30 +181,27 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
     42.4% { opacity: .43; }
     100% { opacity: 0; transform: translate3d(-5%, -3%, 0) rotate(-2deg) scale(1.07); }
   }
-  @keyframes refract {
-    0%, 6.9% { opacity: 0; transform: translateX(-13%) rotate(25deg); }
-    32% { opacity: .86; }
-    73.7%, 100% { opacity: 0; transform: translateX(15%) rotate(31deg); }
-  }
-  @keyframes pass-glass {
-    0%, 16.4% { opacity: 0; transform: translate3d(14%, 4%, 0) rotate(3deg); }
-    33.7% { opacity: .65; }
-    53.2% { opacity: .39; }
-    86.3%, 100% { opacity: 0; transform: translate3d(-6%, -3%, 0) rotate(-1deg); }
-  }
   @keyframes hold {
     0%, 7% { opacity: 1; filter: blur(0); }
     56%, 100% { opacity: 0; filter: blur(2px); transform: translate(3cqw, -.7cqw); }
   }
   @keyframes eye-dive {
-    0% { opacity: 1; transform: none; }
-    27% { opacity: 1; transform: translate(-3%, -.2%) rotate(-.7deg) scale(1.32); }
-    100% { opacity: 0; transform: translate(-22%, 6.1%) rotate(-4.6deg) scale(3.35); }
+    from { transform: translate(0, 0) rotate(0deg) scale(1.015); }
+    to { transform: translate(-18.8%, 7.1%) rotate(-2.2deg) scale(2.4); }
+  }
+  @keyframes camera-fade {
+    0%, 71% { opacity: 1; animation-timing-function: ease-in-out; }
+    100% { opacity: 0; }
   }
   @keyframes lens-pass {
-    0% { opacity: 0; transform: translate(13%, 5%) scale(.88); }
-    44% { opacity: .77; }
-    100% { opacity: 0; transform: translate(-12%, 3%) scale(1.28); }
+    0% { opacity: 0; transform: translate(7%, 6%) scale(.94); }
+    49% { opacity: .62; }
+    84%, 100% { opacity: 0; transform: translate(-17%, -5%) scale(1.12); }
+  }
+  @keyframes trail-pass {
+    0%, 51% { opacity: 0; transform: translate(5%, -2%); }
+    71% { opacity: .64; }
+    100% { opacity: 0; transform: translate(-2%, 1%); }
   }
   @keyframes lettering {
     from { opacity: 0; transform: translateY(6px); filter: blur(4px) drop-shadow(0 4px 12px #080b10cc); }
@@ -218,10 +219,12 @@ Precision anime-to-anime character likeness edit of image 1, our current Code wo
     main { width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .playing .art, .playing .haze, .playing .glint, .playing .glass, .playing .lines,
-    .playing .memory, .playing .reflection-eye, .playing .reflection-smile,
+    .playing .art, .playing .haze, .playing .lines,
+    .playing .memory, .playing .reflection,
     .playing .lead, .playing .accent, .playing .reply,
-    .playing .camera, .playing .preview-lens { animation: none; }
+    .playing .camera, .playing .preview-lens, .playing .transition-trail,
+    .playing .plate, .playing .waiting-light, .playing .crystal-tile,
+    .playing .crystal-tile::before { animation: none; }
     .playing .lines { opacity: 1; }
     .playing .work { visibility: hidden; }
   }
@@ -236,6 +239,8 @@ Ultra-local edit to IMAGE 1, the approved abstract blue and lilac painterly rest
   <header>
     <h1>Codex 启动画面预览</h1>
     <nav aria-label="播放控制">
+      <button id="quick" type="button">快启动 · 3 秒</button>
+      <button id="slow" type="button">慢启动 · 7 秒</button>
       <button id="replay" type="button">重播</button>
       <button id="skip" type="button">看静帧</button>
     </nav>
@@ -248,16 +253,21 @@ Ultra-local edit to IMAGE 1, the approved abstract blue and lilac painterly rest
           <img class="portrait" src="龙娘背景-原设定版.png" alt="">
           <canvas class="hair-motion" aria-hidden="true" hidden></canvas>
         </div>
-        <div class="reflection reflection-eye" aria-hidden="true"></div>
-        <div class="reflection reflection-smile" aria-hidden="true"></div>
+        <div class="reflection" aria-hidden="true"></div>
       </div>
       <div class="shade"></div>
       <div class="haze"></div>
-      <div class="glint"></div>
+      <div class="waiting-light" aria-hidden="true"></div>
+      <div aria-hidden="true">
+        <div class="crystal-tile"></div>
+        <div class="crystal-tile"></div>
+        <div class="crystal-tile"></div>
+        <div class="crystal-tile"></div>
+      </div>
       <canvas class="scattering" aria-hidden="true" hidden></canvas>
-      <div class="glass"></div>
     </div>
     <div class="preview-lens" aria-hidden="true"></div>
+    <div class="transition-trail" aria-hidden="true"></div>
     <p class="lines" lang="en">
       <span class="lead">Bring me the <em class="accent">impossible.</em></span>
       <span class="reply">We’ll start there.</span>
@@ -277,9 +287,8 @@ Ultra-local edit to IMAGE 1, the approved abstract blue and lilac painterly rest
   const previewReadyAt = 3000;
   const exitDuration = 1200;
   const introDuration = previewReadyAt + exitDuration;
-  const effectsDuration = introDuration - 500;
+  const effectsDuration = 3700;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  screen.style.setProperty('--preview-ready-at', `${previewReadyAt}ms`);
   screen.style.setProperty('--exit-duration', `${exitDuration}ms`);
   screen.style.setProperty('--effects-duration', `${effectsDuration}ms`);
 
@@ -450,20 +459,29 @@ Ultra-local edit to IMAGE 1, the approved abstract blue and lilac painterly rest
     status.textContent = '片头结束';
   }
 
-  function replay() {
+  function replay(readyAt = previewReadyAt) {
     clearTimeout(scheduledFinish);
     stopEffects();
+    screen.style.setProperty('--preview-ready-at', `${readyAt}ms`);
     screen.classList.remove('playing', 'finished');
     void screen.offsetWidth;
     screen.classList.add('playing');
     startEffects();
-    status.textContent = '正在播放启动画面';
-    scheduledFinish = setTimeout(showStill, introDuration);
+    status.textContent = `正在预览：界面约 ${Math.round(readyAt / 1000)} 秒后就绪`;
+    scheduledFinish = setTimeout(showStill, readyAt + exitDuration);
   }
 
+  document.querySelector('#quick').addEventListener('click', () => {
+    manualControl = true;
+    replay(3000);
+  });
+  document.querySelector('#slow').addEventListener('click', () => {
+    manualControl = true;
+    replay(7000);
+  });
   document.querySelector('#replay').addEventListener('click', () => {
     manualControl = true;
-    replay();
+    replay(3000);
   });
   document.querySelector('#skip').addEventListener('click', () => {
     manualControl = true;
