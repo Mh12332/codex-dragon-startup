@@ -6,14 +6,14 @@ using System.Windows.Media;
 // the animation renderer; missing or unreadable tracks never block startup.
 sealed class IntroAudio
 {
-    const double MusicGain = .34;
+    readonly double MusicGain;
     const double VoiceDuck = .42;
     const double VoiceAttack = .12;
     const double VoiceRelease = .22;
-    const double WhooshAt = .22 / VideoIntro.ExitDuration;
-    const double WelcomeAt = .85 / VideoIntro.ExitDuration;
-    const double FadeAt = .85 / VideoIntro.ExitDuration;
-    const double FadeSpan = .35 / VideoIntro.ExitDuration;
+    const double WhooshAt = .62 / VideoIntro.ExitDuration;
+    const double WelcomeAt = 1.54 / VideoIntro.ExitDuration;
+    const double FadeAt = 1.38 / VideoIntro.ExitDuration;
+    const double FadeSpan = .77 / VideoIntro.ExitDuration;
 
     readonly MediaPlayer music = new MediaPlayer();
     readonly MediaPlayer english = new MediaPlayer();
@@ -30,12 +30,12 @@ sealed class IntroAudio
     double englishEnded = -1, welcomeEnded = -1;
     double lastMusicVolume = -1;
 
-    public IntroAudio(string assetDirectory)
+    public IntroAudio(string assetDirectory, bool voices, ChatWallpaper.Options settings)
     {
+        MusicGain = Math.Max(0, Math.Min(100, settings.Music)) / 100.0;
         music.Volume = MusicGain;
-        english.Volume = 1;
-        welcome.Volume = 1;
-        whoosh.Volume = .31;
+        english.Volume = welcome.Volume = Math.Max(0,Math.Min(100,settings.Voice))/100.0;
+        whoosh.Volume = Math.Max(0,Math.Min(100,settings.Effects))/100.0;
 
         music.MediaOpened += delegate
         {
@@ -80,8 +80,8 @@ sealed class IntroAudio
         whoosh.MediaFailed += delegate { hasWhoosh = whooshReady = false; ClosePlayer(whoosh); };
 
         hasMusic = OpenOptional(music, Path.Combine(assetDirectory, "intro-bgm.wav"));
-        hasEnglish = OpenOptional(english, Path.Combine(assetDirectory, "intro-voice-en.wav"));
-        hasWelcome = OpenOptional(welcome, Path.Combine(assetDirectory, "intro-voice-welcome.wav"));
+        hasEnglish = voices && OpenOptional(english, Path.Combine(assetDirectory, "intro-voice-en.wav"));
+        hasWelcome = voices && OpenOptional(welcome, Path.Combine(assetDirectory, "intro-voice-welcome.wav"));
         hasWhoosh = OpenOptional(whoosh, Path.Combine(assetDirectory, "intro-whoosh.wav"));
     }
 
@@ -166,6 +166,13 @@ sealed class IntroAudio
     public void AllowWelcomeTail()
     {
         welcomeMayFinish = true;
+    }
+
+    public void StopImmediately()
+    {
+        welcomeMayFinish = false;
+        ClosePlayer(welcome);
+        Stop();
     }
 
     public void Stop()

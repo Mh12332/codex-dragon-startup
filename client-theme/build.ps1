@@ -1,0 +1,56 @@
+﻿param([switch]$Package)
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
+$refs = 'PresentationCore','PresentationFramework','WindowsBase','System.Xaml','System','System.Core','Microsoft.CSharp','System.Drawing','System.Windows.Forms','System.Web.Extensions','UIAutomationClient','UIAutomationTypes' | ForEach-Object {
+    $path = Join-Path "$framework\WPF" "$_.dll"
+    if (!(Test-Path $path)) { $path = Join-Path $framework "$_.dll" }
+    "/reference:$path"
+}
+$src = Join-Path $root 'source'
+$build = Join-Path $root 'bin'
+New-Item -ItemType Directory -Path $build -Force | Out-Null
+$out = Join-Path $build 'CodexDragon.exe'
+& "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /main:DragonTray "/win32icon:$src\Dragon.ico" "/resource:$src\Tray.ico,dragon.tray.ico" "/resource:$src\TrayDark.ico,dragon.dark.ico" "/resource:$src\chat-wallpaper.js,dragon.wallpaper.js" "/out:$out" $refs (Get-ChildItem -LiteralPath $src -Filter '*.cs').FullName
+if ($LASTEXITCODE) { throw "编译失败 ($LASTEXITCODE)" }
+$dest = Join-Path $root 'CodexDragon.exe'
+$pending = Join-Path $root 'CodexDragon.pending.exe'
+Copy-Item -LiteralPath $out -Destination $pending -Force
+try {
+    if (Test-Path $dest) { [IO.File]::Replace($pending, $dest, [System.Management.Automation.Language.NullString]::Value) }
+    else { [IO.File]::Move($pending,$dest) }
+} catch [IO.IOException] {
+    Write-Warning "当前 EXE 正在使用，可直接解压新的 ZIP。编译结果保存在 bin。"
+    [IO.File]::Delete($pending)
+}
+if ($Package) {
+    $stage = Join-Path $build ([guid]::NewGuid().ToString())
+    try {
+        New-Item -ItemType Directory -Path "$stage\assets" | Out-Null
+        Copy-Item $out $stage
+        foreach ($name in 'intro-eye.png','intro-portrait.png','intro-plate.mp4','intro-bgm.wav','intro-whoosh.wav','intro-voice-en.wav','intro-voice-welcome.wav') {
+            Copy-Item -LiteralPath (Join-Path "$root\assets" $name) -Destination "$stage\assets"
+        }
+        Copy-Item -LiteralPath "$root\..\LICENSE","$root\..\CHANGELOG.md" -Destination $stage
+        $readme = [IO.File]::ReadAllText("$root\..\README.md")
+        $start = $readme.IndexOf('## 效果预览')
+        $end = $readme.IndexOf('## 推荐外观配色')
+        if ($start -ge 0 -and $end -gt $start) { $readme = $readme.Remove($start,$end-$start) }
+        [IO.File]::WriteAllText("$stage\README.md",$readme)
+        $check = Start-Process -FilePath "$stage\CodexDragon.exe" -ArgumentList '--check-assets' -Wait -PassThru -WindowStyle Hidden
+        if ($check.ExitCode -ne 0) { throw "安装包自检失败" }
+        $zip = Join-Path $build 'CodexDragon-Windows.zip'
+        Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip"
+        if (Test-Path $zip) { [IO.File]::Replace("$stage.zip",$zip,[System.Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move("$stage.zip",$zip) }
+        Write-Output $zip
+    } finally {
+        $resolvedBuild = [IO.Path]::GetFullPath($build)
+        $resolvedStage = [IO.Path]::GetFullPath($stage)
+        if ([IO.Path]::GetDirectoryName($resolvedStage) -eq $resolvedBuild -and [IO.Path]::GetFileName($resolvedStage) -match '^[a-f0-9-]{36}$') {
+            if (Test-Path -LiteralPath $resolvedStage) { Remove-Item -LiteralPath $resolvedStage -Recurse -Force }
+            if (Test-Path -LiteralPath "$resolvedStage.zip") { Remove-Item -LiteralPath "$resolvedStage.zip" -Force }
+        }
+    }
+}

@@ -1,8 +1,12 @@
-# Codex 龙娘片头工具
+# Codex Dragon · 龙娘外观中心
 
-为 Windows 版 Codex 桌面应用提供一段轻量的启动片头：在 Codex 工作区窗口启动并获得焦点时，于窗口上方播放 2560 × 1440、60 FPS 动画，随后以镜头推进和折射光效收尾。程序常驻系统托盘，可单独控制片头、声音、侧栏与顶栏装饰，以及 Windows 登录启动。
+给 Windows 商店版 Codex 加上龙娘启动片头和聊天壁纸。从「龙之瞳 · 苏醒」的紫瞳特写进入工作区后，插画留在侧栏，正文中央的壁纸自动淡化。喜欢安静启动，也可以只保留壁纸和顶栏淡光。
 
-这是一个由社区制作的桌面美化工具，不是 OpenAI 官方产品，也不隶属于 OpenAI。
+**[下载 v2.0.1 Windows 版](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.0.1/CodexDragon-Windows.zip)** · [发布说明](https://github.com/Mh12332/codex-dragon-startup/releases/tag/v2.0.1) · [更新日志](./CHANGELOG.md)
+
+An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 and 11. Customize the animated intro, wallpaper, sidebar and title bar. Extract the Windows ZIP and run CodexDragon.exe. The settings interface is in Chinese.
+
+本项目由社区制作，与 OpenAI 无隶属关系。
 
 ## 效果预览
 
@@ -12,11 +16,11 @@
 | :---: | :---: |
 | [![龙娘片头背景：原设定版](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png) | [![龙娘片头背景：折射余像紫瞳版](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png) |
 
-打开仓库中的 [`龙娘启动预览.html`](./龙娘启动预览.html)，即可在浏览器中交互预览启动动画。预览页面会读取同目录中的两张 PNG 图片，请保持这些文件一起下载和存放。
+旧版效果可打开 [`龙娘启动预览.html`](./龙娘启动预览.html)，即可在浏览器中交互预览启动动画。预览页面会读取同目录中的两张 PNG 图片，请保持这些文件一起下载和存放。
 
 ## 推荐外观配色
 
-在 Codex 的 **设置 → 外观** 中选择下面这组参数。工具把紫瞳余像和晶体折射留在侧栏和顶栏，正文配色交给客户端原生主题。这样既能延续片头的色调，也能保持聊天图片、代码和按钮清晰，日常操作更轻便。配色由你在客户端里自行设置。
+在 Codex 的 **设置 → 外观** 中选择下面这组参数。侧栏插画和顶部晶体淡光可以独立开启。聊天壁纸可调整强度，在浅色与深色预览中检查代码和文字的可读性。配色由你在客户端里自行设置。
 
 | 设置项 | 推荐值 |
 | --- | --- |
@@ -27,99 +31,62 @@
 | 前景 | `#253659` |
 | 字体 | 系统 |
 
-版本变更见 [更新日志](./CHANGELOG.md)。
-
-## 功能
-
-- 监测已安装的 Windows Codex 桌面应用，并在其工作区窗口激活时播放片头。
-- 播放本地 MP4 动画，配合 WPF 绘制的标题、镜头推进和折射效果；原创柔和 BGM 随片头淡入淡出，紫瞳推近时加入轻柔掠过声。
-- 播放本地 VoxCPM2 合成的两段旁白。标题出现时播放英文句子，紫瞳推近时播放欢迎语。托盘可独立静音，统一控制旁白、BGM 和音效。
-- 等待 Codex 输入区准备好后再淡出；最短展示约 3 秒，等待输入区的时间最多约 12 秒。
-- 可在侧栏图标区显示紫瞳插画，在标题栏显示晶体折射。托盘默认关闭这项装饰，可按需启用。
-- 片头、声音和装饰开关保存在 `%LOCALAPPDATA%\CodexDragonBackdrop\config.json`；登录启动选项写入当前 Windows 用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`。
-- 动画、预览图片和渲染素材均在本地使用。程序通过 Windows UI Automation 检查输入区是否就绪和侧栏、标题栏的布局边界。源码中的离线渲染工具通过 Chromium 调试管道通信，不开启 TCP 调试端口。
-
-## 环境要求
-
-- Windows 10 或 Windows 11。
-- 已安装 Windows 商店版 Codex 桌面应用。当前程序通过 `ChatGPT.exe` 进程及 `OpenAI.Codex_` 商店安装路径识别 Codex；网页版或其他未匹配的安装方式不会触发片头。
-- 片头程序依赖 Windows 自带的 .NET Framework/WPF 媒体播放组件。无需安装 Node.js 或 FFmpeg 即可运行已打包的程序。
+源码仓库附有 [更新日志](./CHANGELOG.md)。
 
 ## 安装与启动
 
-1. 在本仓库 GitHub 页面选择 **Code → Download ZIP**，或从 [Releases](../../releases) 下载压缩包。
-2. 将压缩包解压到一个长期保留的位置，例如 `%LOCALAPPDATA%\Programs\CodexDragonBackdrop`。请将 `CodexDragon.exe` 与同目录的 `assets` 文件夹一起保留。
-3. 打开 `client-theme` 文件夹，运行 `CodexDragon.exe`。
-4. 程序启动后会显示在 Windows 通知区域。右键 **Codex 龙娘** 托盘图标设置片头、声音与装饰开关。
-5. 启动 Codex 并进入工作区。程序只在运行期间监测窗口；勾选登录启动后，下次登录 Windows 会自动运行。
+1. 解压 Windows 运行包，将 `CodexDragon.exe` 和 `assets` 放在同一目录。下载源码 ZIP 时，进入 `client-theme`。
+2. 运行 `CodexDragon.exe`，在系统通知区域右键 **Codex 龙娘 → 外观设置**。再次运行同一版本也会打开设置。
+3. 在「启动方式」中选择「创建桌面启动入口」。以后用「Codex · 龙娘版」启动客户端，用「龙娘外观中心」更改外观。可以选择内置配色，或在各页自定义壁纸、光效、声音和构图。点击「保存并应用」生效。
+4. 也可以从托盘的 **打开 Codex** 进入。已有壁纸连接会自动应用新设置。如果当前 Codex 通过普通入口启动，先保存工作并从客户端自己的托盘完整退出，再从龙娘托盘打开一次。工具会优先切回现有工作区。
 
-若 Windows 对未签名程序显示安全提示，请先确认下载来源及文件，再按你的 Windows 安全策略决定是否运行。
+要求 Windows 10/11、Windows 商店版 Codex、系统 .NET Framework 4.x 与 WPF 媒体组件。壁纸通过 C# 管理只属于本次启动进程的私有管道，脚本内嵌于 EXE，通过商店包信息定位客户端。使用安装包无需 Python、Node.js 或 FFmpeg。壁纸依赖客户端页面布局；未匹配时可继续使用原生界面。连接结果在托盘和设置页显示。
 
-从旧版升级时，先在托盘选择 **退出片头工具**，再解压新版覆盖原目录，运行新版程序。
+### 启动与主题
 
-### 托盘菜单
+- 双击「Codex · 龙娘版」会优先激活已有工作区。聊天壁纸、独立壁纸或紫瞳插画需要增强启动，其他情况走商店入口。可以强制原生启动，此时页面壁纸暂停。启动工具不会强制关闭现有客户端。
+- 增强启动仅为本次启动的客户端主窗口补充缺失的任务栏关联，不修改商店程序、注册表或已有的窗口标识。可在「启动方式」关闭。遇到白纸图标时可在「诊断与维护」手动修复。
+- 「主题」页可导出多个 .dragon 文件。文件包含当前选择的壁纸图片与设置，分享前请检查内容和图片授权。导入后先预览，保存才会应用。选择「原生外观」并保存可关闭片头和装饰。
+- 聊天壁纸的可见度控制边缘强度。阅读保护降低中央区域的壁纸强度，例如可见度 50%、保护 68% 时，正文中心的有效可见度约为 16%。深浅色开关控制外观中心与预览，不改变客户端主题。
+- 命令行参数 --launch 唤起工作区，--settings 打开外观中心，--shortcuts 创建两个桌面快捷方式。移动运行目录后需要重新创建入口。
+- 诊断页记录最近一次 WPF 帧回调、最长回调间隔与视频打开耗时。回调次数不等同于实际视频解码帧率。
 
-- **启动 Codex 时播放片头**：立即启用或停用片头；设置保存在当前 Windows 用户的本地配置文件中。
-- **播放片头声音**：同时控制旁白、BGM 和音效。
-- **侧栏插画与顶部淡光**：独立启用或停用两处装饰。
-- **随 Windows 登录启动**：控制当前用户登录时是否自动启动本程序。
-- **打开 Codex**：启动 Windows 商店版 Codex。
-- **退出片头工具**：关闭托盘程序并停止后续监测。
+### 片头与窗口
 
-## 卸载
+- **完整片头** 包含本地 1440p 动画、英文标题和紫瞳推进。默认约 3 秒后允许退场，可调至 2.8–9 秒。最多等待输入区约 12 秒，再用 2.15 秒收尾。点击或键盘输入可提前结束。
+- **日常短片头** 用约 1.15 秒的紫瞳近景轻推和淡出进入工作区，**静态淡出** 约 0.85 秒。两档均安静播放。关闭 Windows 窗口动画时自动采用静态档。
+- 完整片头有「音乐、音效与旁白」「仅音乐与音效」「静音」三档。设置内可直接预览当前选择，托盘双击可在已打开的工作区预览。
+- **侧栏外观** 可选择原生、紫瞳插画、沿用聊天壁纸或独立壁纸。紫瞳插画固定在列表背后，可调整可见度及特写比例，不依赖聊天壁纸开关。顶栏晶体淡光单独控制。
+- **随 Windows 登录启动** 在托盘中设置，使用当前用户的注册表 Run 项。
 
-1. 在托盘菜单中取消 **随 Windows 登录启动**。
-2. 选择 **退出片头工具**。
-3. 删除解压得到的项目文件夹。
-4. 如需清除偏好设置，可手动删除 `%LOCALAPPDATA%\CodexDragonBackdrop\config.json`。程序不会自动卸载或更改 Codex 本身。
+### 聊天壁纸
 
-## 仓库结构
+默认关闭。支持 PNG、JPEG，图片最大 12 MiB，最多 5000 万像素。可以调整可见度，或调整模糊、缩放、铺放和边缘渐变。预览中的文本和代码为示例。系统高对比度模式会收起页面壁纸。客户端深浅色或窗口尺寸变化时，墙纸渐变会按当前布局重新计算。
 
-```text
-.
-├── README.md
-├── 龙娘启动预览.html
-├── 龙娘背景-原设定版.png
-├── 龙娘背景-折射余像-紫瞳.png
-└── client-theme/
-    ├── CodexDragon.exe
-    ├── assets/
-    │   ├── intro-eye.png
-    │   ├── intro-plate.mp4
-    │   ├── intro-portrait.png
-    │   ├── intro-bgm.wav
-    │   ├── intro-whoosh.wav
-    │   ├── intro-voice-en.wav        # 英文旁白
-    │   └── intro-voice-welcome.wav   # 欢迎语
-    └── source/
-        ├── Backdrop.ico
-        ├── ChromeDecoration.cs
-        ├── DragonTray.cs
-        ├── IntroAudio.cs
-        ├── IntroOptics.cs
-        ├── IntroReadiness.cs
-        ├── VideoIntro.cs
-        ├── renderer-pipe.mjs
-        ├── render-intro.mjs
-        └── render-startup-audio.py
+### 升级与卸载
+
+升级前从旧版托盘退出，再运行新版。旧片头、声音和边缘装饰偏好在首次保存时迁移。开启壁纸时复制的自定义图保存在当前用户的 `%LOCALAPPDATA%\CodexDragonBackdrop\wallpapers`，可通过设置中的 **清理闲置图片** 清除未选用的副本。
+
+卸载时先取消登录启动、退出龙娘工具，再删除解压目录。如需同时清除设置和图片缓存，可删除当前用户的 `%LOCALAPPDATA%\CodexDragonBackdrop`。其中包含旧版 `config.json`、统一外观配置 `chat-wallpaper.json`、壁纸缓存和会话布局数据。
+
+### 从源码构建
+
+在项目根目录用 PowerShell 执行：
+
+```powershell
+.\client-theme\build.ps1 -Package
 ```
 
-## 从源码构建
+脚本使用系统 .NET Framework C# 编译器、WPF 与 WinForms，嵌入 `source/chat-wallpaper.js`，生成 `client-theme/CodexDragon.exe` 和 `client-theme/bin/CodexDragon-Windows.zip`。运行包按明确的七项媒体清单打包。运行 `CodexDragon.exe --check-assets` 可检查嵌入的壁纸脚本、静帧图和媒体文件头，成功时返回 0。
 
-托盘程序由 C# 源码构建，需在 Windows 上安装 .NET Framework 4.x Developer Pack（提供 `csc.exe` 和 WPF/Windows Forms 引用程序集）。从 `client-theme` 目录打开 **Developer Command Prompt for VS**，运行：
-
-```bat
-csc /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /main:DragonTray /win32icon:source\Backdrop.ico /out:CodexDragon.exe /reference:PresentationCore.dll /reference:PresentationFramework.dll /reference:WindowsBase.dll /reference:System.Xaml.dll /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll source\DragonTray.cs source\IntroOptics.cs source\IntroReadiness.cs source\IntroAudio.cs source\VideoIntro.cs source\ChromeDecoration.cs
-```
-
-构建后确认 `assets` 中的动画、画面和音频素材与 EXE 位于约定的相对路径。启动音效可用 `python source\render-startup-audio.py` 重新生成；旁白 WAV 放入 `assets` 并分别命名为 `intro-voice-en.wav` 和 `intro-voice-welcome.wav`。仓库附带预编译程序。
-
-`source\render-intro.mjs` 是用于重新生成预览动画 MP4 的离线渲染脚本，不是运行托盘工具的前置条件。重新渲染还需要 Node.js、Chromium/Chrome 和 FFmpeg，并需按脚本参数提供这些程序的路径；仓库没有包含这些第三方工具。
+仓库中的 HTML 为历史预览。2.0 以外观中心的「预览片头」为准。离线渲染脚本 `client-theme/source/render-intro.mjs` 需要 Node.js、Chromium 和 FFmpeg。历史 Python 壁纸原型不参与构建或运行。
 
 ## 素材与致谢
+
+- 私有管道句柄传递参考历史 Python 原型中注明的 [Sunroom transport](https://github.com/sunmy0619/codex-sunroom-theme/blob/main/transport.py)。
 
 - 角色设定参考：ZipZipPipe 发布于哔哩哔哩的[角色三视图](https://www.bilibili.com/opus/1238613841710940181)。
 - OpenAI Blossom 品牌图形参考：[OpenAI Brand](https://openai.com/brand/)。
 - Codex 和 ChatGPT 名称及相关商标属于其各自权利人。本项目为非官方爱好者美化项目。
 
-本仓库的程序源代码（`.cs`、`.mjs` 和 `龙娘启动预览.html`）及预编译程序 `CodexDragon.exe` 以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。MIT 许可证不涵盖图标、插画、PNG 图片、MP4 视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。
+本仓库的程序源代码（`.cs`、`.js`、`.mjs` 和 `龙娘启动预览.html`）及预编译程序 `CodexDragon.exe` 以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。MIT 许可证不涵盖图标、插画、PNG 图片、MP4 视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。

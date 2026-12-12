@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+
+// Only the two private pipe endpoints are inherited by the launched Store client.
+sealed class WallpaperPipe : IDisposable
+{
+    readonly AnonymousPipeServerStream send = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+    readonly AnonymousPipeServerStream receive = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+    readonly BlockingCollection<Dictionary<string, object>> replies = new BlockingCollection<Dictionary<string, object>>(32);
+    readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+    Process client;
+    int sequence;
+    public int ClientId {get {return client.Id;}}
+    public Action PageChanged;
+    public bool Running { get { return client != null && !client.HasExited; } }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Startup { public int size; public IntPtr reserved, desktop, title; public int x,y,w,h,cx,cy,fill,flags; public short show, reservedSize; public IntPtr reservedData,input,output,error,attributes; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo { public IntPtr process, thread; public int id, threadId; }
+    [DllImport("kernel32", SetLastError=true)] static extern bool InitializeProcThreadAttributeList(IntPtr list,int count,int flags,ref IntPtr size);
+    [DllImport("kernel32", SetLastError=true)] static extern bool UpdateProcThreadAttribute(IntPtr list,uint flags,IntPtr attribute,IntPtr value,IntPtr size,IntPtr previous,IntPtr returned);
+    [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr list);
+    [DllImport("kernel32", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool CreateProcess(string application,StringBuilder command,IntPtr security,IntPtr threadSecurity,bool inherit,uint flags,IntPtr environment,string cwd,ref Startup startup,out ProcessInfo info);
+    [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
+
+    public WallpaperPipe(string executable)
+    {
+        IntPtr size = IntPtr.Zero, list = IntPtr.Zero, handles = IntPtr.Zero;
+        bool initialized = false;
+        try
+        {
+            InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size);
+            list = Marshal.AllocHGlobal(size);
+            initialized = InitializeProcThreadAttributeList(list,1,0,ref size);
+            if (!initialized) throw new Win32Exception();
+            var input = send.ClientSafePipeHandle.DangerousGetHandle();
+            var output = receive.ClientSafePipeHandle.DangerousGetHandle();
+            handles = Marshal.AllocHGlobal(IntPtr.Size * 2);
+            Marshal.WriteIntPtr(handles,input);
+            Marshal.WriteIntPtr(handles,IntPtr.Size,output);
+            if (!UpdateProcThreadAttribute(list,0,new IntPtr(0x20002),handles,new IntPtr(IntPtr.Size*2),IntPtr.Zero,IntPtr.Zero)) throw new Win32Exception();
+            var startup = new Startup { size = Marshal.SizeOf(typeof(Startup)), attributes = list };
+            var command = new StringBuilder(string.Format("\"{0}\" --remote-debugging-pipe --remote-debugging-io-pipes={1},{2}", executable,input.ToInt64(),output.ToInt64()));
+            ProcessInfo info;
+            if (!CreateProcess(executable,command,IntPtr.Zero,IntPtr.Zero,true,0x80000,IntPtr.Zero,Path.GetDirectoryName(executable),ref startup,out info)) throw new Win32Exception();
+            try { client = Process.GetProcessById(info.id); }
+            finally { CloseHandle(info.thread); CloseHandle(info.process); }
+            send.DisposeLocalCopyOfClientHandle();
+            receive.DisposeLocalCopyOfClientHandle();
+            new Thread(Read) { IsBackground = true }.Start();
+        }
+        catch { Dispose(); throw; }
+        finally
+        {
+            if (initialized) DeleteProcThreadAttributeList(list);
+            if (list != IntPtr.Zero) Marshal.FreeHGlobal(list);
+            if (handles != IntPtr.Zero) Marshal.FreeHGlobal(handles);
+        }
+    }
+    void Read()
+    {
+        var buffer = new byte[32768];
+        var decoder = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
+        try
+        {
+            using (var packet = new MemoryStream())
+            {
+                int count;
+                while ((count = receive.Read(buffer,0,buffer.Length)) > 0)
+                {
+                    int start = 0;
+                    for (int i=0; i<count; i++)
+                    {
+                        if (buffer[i] != 0) continue;
+                        packet.Write(buffer,start,i-start);
+                        var value = decoder.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(packet.GetBuffer(),0,(int)packet.Length));
+                        object method;
+                        if(value.TryGetValue("method",out method) &&
+                           ((string)method=="Page.frameNavigated" || (string)method=="Target.targetCreated" || (string)method=="Target.targetDestroyed")){
+                            var notify=PageChanged;if(notify!=null)notify();
+                        }
+                        if (value.ContainsKey("id") && !replies.TryAdd(value)) return;
+                        packet.SetLength(0);
+                        start = i+1;
+                    }
+                    packet.Write(buffer,start,count-start);
+                    if (packet.Length > decoder.MaxJsonLength) return;
+                }
+            }
+        }
+        catch (Exception) { }
+        finally { replies.CompleteAdding(); }
+    }
+    public Dictionary<string,object> Call(string method, object parameters, string session)
+    {
+        var request = new Dictionary<string,object> { {"id", ++sequence}, {"method",method}, {"params",parameters ?? new object()} };
+        if (session != null) request["sessionId"] = session;
+        var bytes = Encoding.UTF8.GetBytes(json.Serialize(request) + "\0");
+        send.Write(bytes,0,bytes.Length);
+        Dictionary<string,object> reply;
+        while (replies.TryTake(out reply,5000))
+        {
+            if (Convert.ToInt32(reply["id"]) != sequence) continue;
+            if (reply.ContainsKey("error")) throw new InvalidOperationException("页面正在切换，请稍候");
+            return (Dictionary<string,object>)reply["result"];
+        }
+        throw new IOException("客户端未回应壁纸连接");
+    }
+    public void Dispose()
+    {
+        send.Dispose(); receive.Dispose();
+        if (client != null) client.Dispose();
+    }
+}
