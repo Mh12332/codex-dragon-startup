@@ -9,9 +9,15 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyProduct("Codex Dragon")]
+
 static class DragonTray
 {
     internal const string ToggleEvent = @"Local\CodexDragon.Launcher.Toggle";
+    internal const string LaunchEvent = @"Local\CodexDragon.Launch";
+    internal const string SettingsEvent = @"Local\CodexDragon.Studio";
 
     [STAThread]
     static int Main(string[] args)
@@ -20,53 +26,55 @@ static class DragonTray
         if (args.Contains("--check-assets"))
             return CheckAssets();
 
-        bool launch = args.Contains("--launch");
-        bool edit = args.Contains("--settings");
+        var action = Startup.Parse(args);
         bool firstInstance;
         using (var gate = new Mutex(true, @"Local\CodexDragon.Launcher", out firstInstance))
         {
-            if (!firstInstance)
-            {
-                if(launch) {
-                    var host=NativeWindowApi.CodexHost(IntPtr.Zero);
-                    if(host!=null && host.Window!=IntPtr.Zero && NativeWindowApi.SetForegroundWindow(host.Window))return 0;
-                    if(host!=null && NativeWindowApi.Restore(host.Pid))return 0;
-                }
-                if (launch || edit)
-                {
-                    try { using (var signal = EventWaitHandle.OpenExisting(launch ? @"Local\CodexDragon.Launch" : @"Local\CodexDragon.Studio")) signal.Set(); }
-                    catch (WaitHandleCannotBeOpenedException) {
-                        // A previous tray build may still own the wallpaper pipe.
-                        if(launch) {
-                            var active=NativeWindowApi.CodexHost(IntPtr.Zero);
-                            if(active!=null && active.Window!=IntPtr.Zero) NativeWindowApi.SetForegroundWindow(active.Window);
-                            else NativeWindowApi.OpenStore();
-                        } else {
-                            NativeWindowApi.SetProcessDpiAwarenessContext(new IntPtr(-4));
-                            DragonContext.OfflineStudio();
-                        }
-                    }
-                }
-                else if (args.Contains("--toggle"))
-                {
-                    using (var signal = EventWaitHandle.OpenExisting(ToggleEvent)) signal.Set();
-                }
-                else
-                {
-                    try { using (var open = EventWaitHandle.OpenExisting(@"Local\CodexDragon.Appearance")) open.Set(); }
-                    catch (WaitHandleCannotBeOpenedException) { MessageBox.Show("请先在旧版托盘中选择退出，再打开新版。","龙娘外观"); }
-                }
-                return 0;
-            }
+            if (!firstInstance) return Forward(action);
 
             NativeWindowApi.SetProcessDpiAwarenessContext(new IntPtr(-4));
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var context=new DragonContext();
-            if(launch) context.OpenCodex();
-            if(edit) context.RequestSettings();
+            if (action == StartupAction.Launch) context.OpenCodex();
+            if (action == StartupAction.Settings) context.RequestSettings();
+            if (action == StartupAction.Toggle) context.RequestToggle();
             Application.Run(context);
         }
+        return 0;
+    }
+
+    static int Forward(StartupAction action)
+    {
+        if (action == StartupAction.Tray) return 0;
+        string name = action == StartupAction.Launch ? LaunchEvent :
+                      action == StartupAction.Toggle ? ToggleEvent : SettingsEvent;
+        // The first instance acquires the mutex before creating its events.
+        // Let it own activation and playback even if a window already exists.
+        for (int attempt = 0; attempt < 40; ++attempt)
+        {
+            EventWaitHandle signal;
+            if (EventWaitHandle.TryOpenExisting(name, out signal))
+            {
+                using (signal)
+                {
+                    NativeWindowApi.AllowTrayActivation();
+                    signal.Set();
+                }
+                return 0;
+            }
+            Thread.Sleep(40);
+        }
+        if (action == StartupAction.Settings)
+        {
+            NativeWindowApi.SetProcessDpiAwarenessContext(new IntPtr(-4));
+            DragonContext.OfflineStudio();
+        }
+        else if (action == StartupAction.Launch)
+        {
+            if (!NativeWindowApi.Activate(NativeWindowApi.CodexHost(IntPtr.Zero))) NativeWindowApi.OpenStore();
+        }
+        else return 1;
         return 0;
     }
     static int CheckAssets()
@@ -77,6 +85,7 @@ static class DragonTray
                 if (js == null || js.Length == 0) return 1;
             foreach (var path in new[] { DragonContext.StillPath, DragonContext.PortraitPath })
                 using (var image = Image.FromFile(path)) { if (image.Width < 1 || image.Height < 1) return 1; }
+            ThemeFile.Validate(DragonContext.AstraPath);
             using (var file = new BinaryReader(File.OpenRead(DragonContext.IntroPath)))
                 if (file.ReadBytes(4).Length != 4 || new string(file.ReadChars(4)) != "ftyp") return 1;
             foreach (var name in new[] { "intro-bgm", "intro-whoosh", "intro-voice-en", "intro-voice-welcome" })
@@ -102,15 +111,21 @@ sealed class DragonContext : ApplicationContext
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CodexDragonBackdrop");
     static readonly string Config = Path.Combine(Folder, "config.json");
     internal static readonly string IntroPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-plate.mp4");
+    internal static readonly string AstraPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "Astra.mp4");
     internal static readonly string StillPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-eye.png");
     internal static readonly string PortraitPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-portrait.png");
-    static readonly TimeSpan StartupWindow = TimeSpan.FromSeconds(25);
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly IntroSchedule schedule = new IntroSchedule(DateTime.UtcNow);
     readonly EventWaitHandle toggleSignal = new EventWaitHandle(false, EventResetMode.AutoReset, DragonTray.ToggleEvent);
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 750 };
     readonly EventWaitHandle settingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CodexDragon.Appearance");
-    readonly EventWaitHandle launchSignal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CodexDragon.Launch");
-    readonly EventWaitHandle studioSignal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CodexDragon.Studio");
+    readonly EventWaitHandle launchSignal=new EventWaitHandle(false,EventResetMode.AutoReset,DragonTray.LaunchEvent);
+    readonly EventWaitHandle studioSignal=new EventWaitHandle(false,EventResetMode.AutoReset,DragonTray.SettingsEvent);
+    readonly Control dispatcher = new Control();
+    readonly RegisteredWaitHandle launchWait;
+    bool exiting;
     public void RequestSettings(){studioSignal.Set();}
+    public void RequestToggle(){toggleSignal.Set();}
     readonly NotifyIcon tray;
     readonly Icon trayIcon=LoadTrayIcon();
     static Icon LoadTrayIcon()
@@ -122,23 +137,16 @@ sealed class DragonContext : ApplicationContext
         }catch(Exception){return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? (Icon)SystemIcons.Application.Clone();}
     }
     IntPtr associated;
-    DateTime lastLaunch;
-    DateTime launching;
     string identity="等待窗口";
-    readonly ToolStripMenuItem startup = new ToolStripMenuItem("随 Windows 登录启动");
-    readonly ToolStripMenuItem status = new ToolStripMenuItem { Enabled = false };
-    readonly ToolStripMenuItem wallStatus = new ToolStripMenuItem { Enabled = false };
+    readonly DragonMenu menu;
     readonly ChatWallpaper wallpaper;
     readonly WallpaperSession session;
     ChatWallpaper.Options appearance;
-    readonly DateTime watchingSince = DateTime.UtcNow;
     ChromeDecoration chrome;
     VideoIntro intro;
     IntPtr window;
-    DateTime hostStarted;
-    bool pendingIntro;
     string lastIntro = "等待下次启动 Codex";
-    bool configuring;
+    DragonStudio settingsWindow;
 
     public DragonContext()
     {
@@ -152,20 +160,19 @@ sealed class DragonContext : ApplicationContext
             lastIntro = "外观配置读取失败 · " + ex.Message;
         }
         session.Update(appearance);
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("打开 Codex", null, delegate { OpenCodex(); });
-        menu.Items.Add("外观设置…", null, delegate { Configure(); });
-        menu.Items.Add("预览一次片头", null, delegate { Preview(); });
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(status);
-        menu.Items.Add(wallStatus);
-        menu.Items.Add(startup);
-        startup.Click += delegate { try { ToggleStartup(); } catch (Exception ex) { Warn(ex); } };
-        menu.Items.Add("退出龙娘工具", null, delegate { ExitThread(); });
+        menu = new DragonMenu(OpenCodex, page => Configure(page), Preview,
+            delegate { try { ToggleStartup(); } catch (Exception ex) { Warn(ex); } },
+            delegate { ExitThread(); });
         menu.Opening += delegate { UpdateMenu(); };
         tray = new NotifyIcon { Icon = trayIcon,
             ContextMenuStrip = menu, Text = "Codex 龙娘", Visible = true };
-        tray.DoubleClick += delegate { Preview(); };
+        tray.DoubleClick += delegate { OpenCodex(); };
+        MigrateLogin();
+        dispatcher.CreateControl();
+        launchWait = ThreadPool.RegisterWaitForSingleObject(launchSignal, delegate {
+            try { dispatcher.BeginInvoke(new Action(() => { if (!exiting) OpenCodex(); })); }
+            catch (InvalidOperationException) { } // Closing the tray.
+        }, null, Timeout.Infinite, false);
         poll.Tick += delegate { Tick(); };
         poll.Start();
         Tick();
@@ -189,29 +196,38 @@ sealed class DragonContext : ApplicationContext
         }catch(Exception e){MessageBox.Show(e.Message);}
     }
 
-    void Configure()
+    void Configure(int page = -1)
     {
-        if (configuring) return;
-        configuring = true;
+        if (settingsWindow != null)
+        {
+            if (page >= 0) settingsWindow.Build(page);
+            if (settingsWindow.WindowState == System.Windows.WindowState.Minimized)
+                settingsWindow.WindowState = System.Windows.WindowState.Normal;
+            settingsWindow.Activate();
+            return;
+        }
         try
         {
-            var panel = new DragonStudio(wallpaper,appearance,
-                () => session.Status+"  ·  "+identity+"\n"+lastIntro,
+            settingsWindow = new DragonStudio(wallpaper,appearance,
+                () => WallpaperStatus+"  ·  "+identity+"\n"+lastIntro,
                 (h,o)=>PlayWith(h,o.IntroMode=="off"?"full":o.IntroMode,o.AudioMode,true,o));
-            panel.ShowDialog();
-            var next=panel.Result;
+            if (page > 0) settingsWindow.Build(page);
+            settingsWindow.ShowDialog();
+            var next=settingsWindow.Result;
             if (next == null) return;
             Apply(next);
-            tray.ShowBalloonTip(2500, "外观已保存", next.NeedsSession ? session.Status : "已更新窗口外观", ToolTipIcon.Info);
+            tray.ShowBalloonTip(2500, "外观已保存", settingsWindow.ColorsSaved ?
+                "已更新 Codex 配色。若未刷新，请重新打开客户端。" :
+                next.NeedsSession ? WallpaperStatus : "已更新窗口外观", ToolTipIcon.Info);
         }
         catch (Exception ex) { Warn(ex); }
-        finally { configuring = false; }
+        finally { settingsWindow = null; }
     }
 
     void Apply(ChatWallpaper.Options next)
     {
         if (intro != null && (next.AudioMode != appearance.AudioMode || next.IntroMode == "off")) intro.Mute();
-        if (next.IntroMode == "off") { pendingIntro = false; CloseIntro(); }
+        if (next.IntroMode == "off") { schedule.Cancel(); CloseIntro(); }
         associated=IntPtr.Zero;
         appearance = next;
         CloseDecoration();
@@ -223,38 +239,30 @@ sealed class DragonContext : ApplicationContext
     {
         try
         {
-            var host = NativeWindowApi.CodexHost(window);
-            if (host != null && host.Window != IntPtr.Zero && NativeWindowApi.SetForegroundWindow(host.Window)) return;
-            if (DateTime.UtcNow-launching<TimeSpan.FromSeconds(3)) return;
-            launching=DateTime.UtcNow;
-            if(host!=null && NativeWindowApi.Restore(host.Pid))return;
-            if (host != null || !appearance.NeedsSession || appearance.NativeLaunch) NativeWindowApi.OpenStore();
+            if (!schedule.Request(clock.ElapsedMilliseconds, appearance.IntroMode != "off", Playing)) return;
+            if (schedule.Pending) lastIntro = "龙娘启动 · 等待工作区";
+            poll.Interval = 100;
+            var host = NativeWindowApi.CodexHost(window, true);
+            if (NativeWindowApi.Activate(host)) return;
+            if (host != null || !appearance.NeedsSession) NativeWindowApi.OpenStore();
             else session.Launch();
         }
-        catch (Exception ex) { Warn(ex); }
+        catch (Exception ex) { schedule.Cancel(); lastIntro = ex.Message; Warn(ex); }
     }
+
+    bool Playing { get { return intro != null && !intro.IsClosed; } }
 
     void Preview()
     {
         var host = NativeWindowApi.CodexHost(window);
         if (host == null || host.Window == IntPtr.Zero)
         {
-            Configure();
+            Configure(4);
             return;
         }
         NativeWindowApi.SetForegroundWindow(host.Window);
-        pendingIntro = false;
-        Play(host.Window, true);
-    }
-
-    void Play(IntPtr target, bool preview = false)
-    {
-        PlayWith(target, appearance.IntroMode == "off" ? "full" : appearance.IntroMode, appearance.AudioMode, preview);
-    }
-
-    void PlayPreview(IntPtr target, string mode, string sound)
-    {
-        PlayWith(target, mode, sound, true);
+        schedule.Cancel();
+        PlayWith(host.Window, appearance.IntroMode == "off" ? "full" : appearance.IntroMode, appearance.AudioMode, true);
     }
 
     void PlayWith(IntPtr target, string mode, string sound, bool preview, ChatWallpaper.Options draft=null)
@@ -262,8 +270,19 @@ sealed class DragonContext : ApplicationContext
         CloseIntro();
         try
         {
-            if (!System.Windows.SystemParameters.ClientAreaAnimation) mode = "still";
-            intro = new VideoIntro(IntroPath, PortraitPath, StillPath, target, mode, sound, preview, message => lastIntro = message, draft ?? appearance);
+            string origin = preview ? "预览" : schedule.Origin;
+            if (!System.Windows.SystemParameters.ClientAreaAnimation) { mode = "still"; origin += " · 系统减弱动画"; }
+            else if (!preview && mode == "short" && appearance.IntroMode == "full") origin += " · 重复启动";
+            string label = mode == "full" ? "完整" : mode == "short" ? "短片头" : "静态";
+            var current = new VideoIntro(IntroPath, PortraitPath, StillPath, target, mode, sound, preview,
+                message => lastIntro = origin + " · " + label + " · " + message, draft ?? appearance);
+            intro = current;
+            current.Closed += delegate {
+                if (preview || exiting || intro != current) return;
+                if (current.Completed) schedule.Completed(clock.ElapsedMilliseconds, mode);
+                else if (current.OwnerLost) schedule.OwnerReplaced(clock.ElapsedMilliseconds);
+                poll.Interval = 100;
+            };
             if (chrome != null) chrome.Follow(target,true);
             intro.Open();
         }
@@ -272,10 +291,10 @@ sealed class DragonContext : ApplicationContext
 
     void Tick()
     {
-        if (launchSignal.WaitOne(0)) OpenCodex();
         if (settingsSignal.WaitOne(0) || studioSignal.WaitOne(0)) Configure();
+        if (exiting) return;
         if (toggleSignal.WaitOne(0)) ToggleIntro();
-        bool decorate = appearance.TopLight == true;
+        bool decorate = appearance.TopLight == true && appearance.Light > 0;
 
         var host = NativeWindowApi.CodexHost(window);
         window = host == null ? IntPtr.Zero : host.Window;
@@ -283,30 +302,21 @@ sealed class DragonContext : ApplicationContext
             associated=window;
             identity=ShellIdentity.Check(window,appearance.RepairIcon && host!=null && session.LaunchedPid==host.Pid);
         }
-        if (host != null && window != IntPtr.Zero && host.StartedUtc != hostStarted)
-        {
-            hostStarted = host.StartedUtc;
-            pendingIntro = appearance.IntroMode != "off" && hostStarted > watchingSince && DateTime.UtcNow - hostStarted < StartupWindow;
-        }
+        if (Playing) intro.FollowWorkspace(window);
+        var mode = schedule.Observe(clock.ElapsedMilliseconds, host == null ? DateTime.MinValue : host.StartedUtc,
+            window, host != null && host.Minimized != IntPtr.Zero, NativeWindowApi.GetForegroundWindow() == window,
+            Playing, appearance);
+        if (schedule.Expired) lastIntro = "等待工作区焦点超时";
+        else if (schedule.Pending) lastIntro = schedule.Origin + " · 等待工作区";
         if (decorate)
         {
-            if (chrome == null) chrome = new ChromeDecoration(StillPath, false, appearance.TopLight == true,appearance.Light,appearance.Glint);
-            chrome.Follow(window, pendingIntro || (intro != null && !intro.IsClosed));
+            if (chrome == null && window != IntPtr.Zero)
+                chrome = new ChromeDecoration(StillPath, false, true, appearance.Light, appearance.Glint);
+            if (chrome != null) chrome.Follow(window, schedule.Pending || mode != null || Playing);
         }
-        poll.Interval = pendingIntro ? 160 : (window == IntPtr.Zero ? 750 : 600);
-        if (!pendingIntro) return;
-        if (DateTime.UtcNow - hostStarted >= StartupWindow)
-        {
-            lastIntro = "等待工作区焦点超时";
-            pendingIntro = false;
-            return;
-        }
-        if (window == IntPtr.Zero || NativeWindowApi.GetForegroundWindow() != window) return;
-        pendingIntro = false;
-        var recent=(DateTime.UtcNow-lastLaunch).TotalMinutes < appearance.RepeatMinutes;
-        lastLaunch=DateTime.UtcNow;
-        if(recent && appearance.IntroMode=="full")PlayWith(window,"short",appearance.AudioMode,false);
-        else Play(window);
+        poll.Interval = Playing || mode != null ? 135 :
+            schedule.Pending ? (window == IntPtr.Zero ? 250 : 90) : (window == IntPtr.Zero ? 900 : 600);
+        if (mode != null) PlayWith(window, mode, appearance.AudioMode, false);
     }
 
     void ToggleIntro()
@@ -315,7 +325,7 @@ sealed class DragonContext : ApplicationContext
         appearance.IntroMode = previous == "off" ? "full" : "off";
         try { wallpaper.Save(appearance); }
         catch (Exception ex) { appearance.IntroMode = previous; Warn(ex); return; }
-        if (appearance.IntroMode == "off") { pendingIntro = false; CloseIntro(); }
+        if (appearance.IntroMode == "off") { schedule.Cancel(); CloseIntro(); }
         UpdateMenu();
     }
 
@@ -328,16 +338,37 @@ sealed class DragonContext : ApplicationContext
 
     void CloseIntro()
     {
-        if (intro != null) { intro.Mute(); if (!intro.IsClosed) intro.Close(); }
+        var current = intro;
         intro = null;
+        if (current != null) { current.Mute(); if (!current.IsClosed) current.Close(); }
+    }
+
+    string WallpaperStatus
+    {
+        get
+        {
+            string status = session.Status;
+            if (window != IntPtr.Zero && appearance.NeedsSession && status == WallpaperSession.Waiting)
+                return "当前窗口未连接壁纸，完全退出 Codex 后从龙娘启动可启用";
+            return status;
+        }
     }
 
     void UpdateMenu()
     {
-        status.Text = "片头 · " + lastIntro;
-        wallStatus.Text = "壁纸 · " + session.Status;
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-            startup.Checked = key != null && key.GetValue(RunName) != null;
+            menu.UpdateState(appearance.DarkStudio, key != null && key.GetValue(RunName) != null, appearance.IntroMode);
+    }
+
+    void MigrateLogin()
+    {
+        try
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                if (key != null && Startup.LegacyLogin(key.GetValue(RunName) as string, Application.ExecutablePath))
+                    key.SetValue(RunName, Startup.LoginCommand(Application.ExecutablePath));
+        }
+        catch (Exception ex) { Warn(ex); }
     }
 
     void ToggleStartup()
@@ -345,7 +376,7 @@ sealed class DragonContext : ApplicationContext
         using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
         {
             if (key.GetValue(RunName) != null) key.DeleteValue(RunName);
-            else key.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+            else key.SetValue(RunName, Startup.LoginCommand(Application.ExecutablePath));
         }
         UpdateMenu();
     }
@@ -359,6 +390,9 @@ sealed class DragonContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        exiting = true;
+        launchWait.Unregister(null);
+        dispatcher.Dispose();
         poll.Dispose();
         session.Dispose();
         CloseDecoration();
@@ -367,7 +401,7 @@ sealed class DragonContext : ApplicationContext
         toggleSignal.Dispose();
         settingsSignal.Dispose();
         tray.Visible = false;
-        tray.Dispose();trayIcon.Dispose();
+        tray.Dispose();menu.Dispose();trayIcon.Dispose();
         base.ExitThreadCore();
     }
 
@@ -395,10 +429,12 @@ static class NativeWindowApi
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect value);
 
     public static Rectangle OuterFrame(IntPtr hwnd)
@@ -416,91 +452,136 @@ static class NativeWindowApi
 
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
-    public static bool Restore(int pid){
-        try {using(var p=Process.GetProcessById(pid)){
-            var h=p.MainWindowHandle;
-            if(h==IntPtr.Zero || !IsIconic(h)) return false;
-            ShowWindowAsync(h,9);SetForegroundWindow(h);return true;
-        }}catch(Exception){return false;}
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+    delegate bool WindowCallback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr data);
+    public static void AllowTrayActivation()
+    {
+        using (var self = Process.GetCurrentProcess())
+        foreach (var p in Process.GetProcessesByName(self.ProcessName))
+        using (p)
+        {
+            try
+            {
+                if (p.Id != self.Id && p.SessionId == self.SessionId &&
+                    String.Equals(p.MainModule.FileName, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                    AllowSetForegroundWindow(p.Id);
+            }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
+    }
+    public static bool Activate(Host host)
+    {
+        if (host == null) return false;
+        if (host.Window != IntPtr.Zero)
+            return GetForegroundWindow() == host.Window || SetForegroundWindow(host.Window);
+        if (host.Minimized == IntPtr.Zero) return false;
+        ShowWindowAsync(host.Minimized, 9);
+        return SetForegroundWindow(host.Minimized);
     }
     public static void OpenStore()
     {
-        Process.Start("explorer.exe", @"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App");
+        using (Process.Start("explorer.exe", @"shell:AppsFolder\" + ShellIdentity.Id)) { }
     }
 
     static Host cached;
     static IntPtr lastForeground;
+    static readonly Stopwatch lastScan = new Stopwatch();
     public sealed class Host
     {
         public int Pid;
         public DateTime StartedUtc;
         public IntPtr Window;
+        public IntPtr Minimized;
     }
 
-    static bool IsWorkspace(IntPtr window, int pid)
+    internal static bool WorkspaceStyle(int style)
     {
-        if (window == IntPtr.Zero || !IsWindowVisible(window) || IsIconic(window) || GetWindow(window, 4) != IntPtr.Zero)
+        // The updated client also has a large ownerless Chrome_WidgetWin_1
+        // overlay. It can be returned as Process.MainWindowHandle.
+        const int toolWindow = 0x80, transparent = 0x20, noActivate = 0x08000000;
+        return (style & (toolWindow | transparent | noActivate)) == 0;
+    }
+
+    static bool IsWorkspace(IntPtr window, int pid, bool includeMinimized = false)
+    {
+        if (window == IntPtr.Zero || !IsWindowVisible(window) || GetWindow(window, 4) != IntPtr.Zero)
             return false;
         int owner;
         if (GetWindowThreadProcessId(window, out owner) == 0 || owner != pid) return false;
         var name = new System.Text.StringBuilder(64);
         GetClassName(window, name, name.Capacity);
-        if (name.ToString() != "Chrome_WidgetWin_1") return false;
+        if (name.ToString() != "Chrome_WidgetWin_1" || !WorkspaceStyle(GetWindowLong(window, -20))) return false;
+        int cloaked;
+        if (DwmGetWindowAttribute(window, 14, out cloaked, sizeof(int)) == 0 && cloaked != 0) return false;
+        if (IsIconic(window)) return includeMinimized;
         var rect = Frame(window);
         return rect.Width >= 480 && rect.Height >= 320;
     }
 
-    public static Host CodexHost(IntPtr previous)
+    static Host Identify(IntPtr hwnd)
     {
-        Host oldest = null;
+        if (hwnd == IntPtr.Zero) return null;
+        int pid;
+        if (GetWindowThreadProcessId(hwnd, out pid) == 0 || !IsWorkspace(hwnd, pid, true)) return null;
+        try
+        {
+            using (var p = Process.GetProcessById(pid))
+            {
+                if (!ShellIdentity.IsClient(p.MainModule.FileName)) return null;
+                var host = new Host { Pid = pid, StartedUtc = p.StartTime.ToUniversalTime() };
+                if (IsIconic(hwnd)) host.Minimized = hwnd;
+                else host.Window = hwnd;
+                return host;
+            }
+        }
+        catch (Exception) { return null; }
+    }
+
+    public static Host CodexHost(IntPtr previous, bool includeBackground = false)
+    {
         IntPtr foreground = GetForegroundWindow();
         bool foregroundChanged = foreground != lastForeground;
         lastForeground = foreground;
         if (cached != null && IsWorkspace(cached.Window, cached.Pid))
         {
-            if (IsWorkspace(foreground, cached.Pid)) { cached.Window = foreground; return cached; }
-            if (!foregroundChanged || foreground == IntPtr.Zero) return cached;
-            int pid;
-            GetWindowThreadProcessId(foreground,out pid);
-            if (!IsWorkspace(foreground,pid)) return cached;
+            if (foregroundChanged && foreground != cached.Window) cached = Identify(foreground) ?? cached;
+            return cached;
+        }
+        if (!includeBackground && !foregroundChanged && lastScan.IsRunning && lastScan.ElapsedMilliseconds < 4000 &&
+            (cached == null || (IsIconic(cached.Minimized) && IsWindowVisible(cached.Minimized)))) return cached;
+        lastScan.Restart();
+        cached = Identify(foreground) ?? Identify(previous);
+        if (cached == null || cached.Window == IntPtr.Zero)
+        {
+            // Electron can create multiple top-level windows. MainWindowHandle
+            // may be a splash window or a hidden helper after an update.
+            EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
+                if (!IsWindowVisible(hwnd)) return true;
+                var found = Identify(hwnd);
+                if (found == null) return true;
+                if (cached == null || found.Window != IntPtr.Zero) cached = found;
+                return found.Window == IntPtr.Zero;
+            }, IntPtr.Zero);
+        }
+        if (cached != null || !includeBackground) return cached;
+        // Only explicit launches need to distinguish a hidden tray client
+        // from a completely stopped client.
+        Host oldest = null;
+        foreach (var name in new[] { "ChatGPT", "Codex" })
+        foreach (var process in Process.GetProcessesByName(name))
+        using (process)
+        {
             try
             {
-                using (var active = Process.GetProcessById(pid))
-                {
-                    if (!active.ProcessName.Equals("ChatGPT",StringComparison.OrdinalIgnoreCase) ||
-                        active.MainModule.FileName.IndexOf(@"\WindowsApps\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase)<0)
-                        return cached;
-                    cached = new Host { Pid=pid, Window=foreground, StartedUtc=active.StartTime.ToUniversalTime() };
-                    return cached;
-                }
+                if (!ShellIdentity.IsClient(process.MainModule.FileName)) continue;
+                var started = process.StartTime.ToUniversalTime();
+                if (oldest == null || started < oldest.StartedUtc)
+                    oldest = new Host { Pid = process.Id, StartedUtc = started };
             }
-            catch (Exception) { return cached; }
+            catch (Exception) { }
         }
-        cached = null;
-        foreach (var process in Process.GetProcessesByName("ChatGPT"))
-        {
-            using (process)
-            {
-                try
-                {
-                    if (process.MainModule.FileName.IndexOf(@"\WindowsApps\OpenAI.Codex_", StringComparison.OrdinalIgnoreCase) < 0)
-                        continue;
-                    var created = process.StartTime.ToUniversalTime();
-                    var hwnd = IsWorkspace(foreground, process.Id) ? foreground :
-                        IsWorkspace(previous, process.Id) ? previous : process.MainWindowHandle;
-                    if (!IsWorkspace(hwnd, process.Id)) hwnd = IntPtr.Zero;
-                    if (oldest != null && (hwnd == IntPtr.Zero || hwnd != foreground))
-                    {
-                        if (oldest.Window == foreground && foreground != IntPtr.Zero) continue;
-                        if (hwnd == IntPtr.Zero && oldest.Window != IntPtr.Zero) continue;
-                        if ((hwnd == IntPtr.Zero) == (oldest.Window == IntPtr.Zero) && created >= oldest.StartedUtc) continue;
-                    }
-                    oldest = new Host { Pid = process.Id, StartedUtc = created, Window = hwnd };
-                }
-                catch (Exception) { }
-            }
-        }
-        cached = oldest;
         return oldest;
     }
 }

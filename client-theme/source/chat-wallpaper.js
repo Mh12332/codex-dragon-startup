@@ -120,6 +120,96 @@
     const sidebar = makeLayer("dragon-sidebar-wallpaper");
     const chatJoin = makeLayer("dragon-chat-wallpaper-top");
     const sideJoin = makeLayer("dragon-sidebar-wallpaper-top");
+    // The dock samples only its visible strip from the chat's single decoder.
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let player, strip, frameRequest;
+    function clearStrip() {
+        if (!strip) return;
+        if (frameRequest != null) player.cancelVideoFrameCallback(frameRequest);
+        frameRequest = null;
+        strip.canvas.remove();
+        strip = null;
+    }
+    function drawStrip() {
+        if (!strip || !player || player.readyState < 2 || document.hidden) return;
+        const { ctx, canvas, x, y, w, h } = strip;
+        ctx.drawImage(player, x * player.videoWidth, y * player.videoHeight,
+            w * player.videoWidth, h * player.videoHeight, 0, 0, canvas.width, canvas.height);
+    }
+    function nextFrame() {
+        frameRequest = null;
+        if (!strip || !player || document.hidden || player.paused) return;
+        drawStrip();
+        frameRequest = player.requestVideoFrameCallback(nextFrame);
+    }
+    function updateStrip(rect, crop, units, bleed) {
+        if (!player?.requestVideoFrameCallback || !player.videoWidth || player.error) return;
+        if (!strip) {
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return;
+            canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+            sidebar.art.append(canvas);
+            strip = { canvas, ctx };
+        }
+        const padding = bleed / units;
+        const w = (rect.width + 2 * padding) / crop.width;
+        const h = (rect.height + 2 * padding) / crop.height;
+        Object.assign(strip, { x: (rect.left - crop.x - padding) / crop.width,
+            y: (rect.top - crop.y - padding) / crop.height, w, h });
+        const width = Math.ceil(Math.min(w * player.videoWidth, rect.width * devicePixelRatio + 2 * bleed));
+        const height = Math.ceil(Math.min(h * player.videoHeight, rect.height * devicePixelRatio + 2 * bleed));
+        if (strip.canvas.width !== width) strip.canvas.width = width;
+        if (strip.canvas.height !== height) strip.canvas.height = height;
+        if (frameRequest == null) nextFrame();
+        else drawStrip();
+    }
+    function releaseMovie() {
+        if (!player) return;
+        clearStrip();
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+        player.remove();
+        player = null;
+    }
+    function playWhenVisible() {
+        if (!player) return;
+        if (document.hidden || !chat.frame.isConnected || motion.matches) player.pause();
+        else if (player.paused && !player.error) player.play().catch(() => {});
+    }
+    function paintMovie(data, crop, rect, units, bleed) {
+        if (!data.movie || motion.matches) { releaseMovie(); return; }
+        if (!player) {
+            player = document.createElement("video");
+            player.muted = player.defaultMuted = player.loop = player.playsInline = true;
+            player.disablePictureInPicture = true;
+            player.disableRemotePlayback = true;
+            player.tabIndex = -1;
+            player.style.cssText = "position:absolute;max-width:none;max-height:none;object-fit:fill;pointer-events:none;visibility:hidden";
+            const video = player;
+            video.onplaying = () => {
+                if (player !== video) return;
+                video.style.visibility = "visible";
+                if (strip && frameRequest == null) nextFrame();
+                schedule();
+            };
+            video.onerror = () => {
+                video.style.visibility = "hidden";
+                if (player === video) clearStrip();
+            };
+            video.preload = "none";
+            video.src = data.movie;
+            chat.art.append(video);
+        }
+        Object.assign(player.style, {
+            width: crop.width * units + "px", height: crop.height * units + "px",
+            left: (crop.x - rect.left) * units + bleed + "px",
+            top: (crop.y - rect.top) * units + bleed + "px"
+        });
+        playWhenVisible();
+    }
+    document.addEventListener("visibilitychange", playWhenVisible);
     chatJoin.frame.classList.add("dragon-wallpaper-top-join");
     sideJoin.frame.classList.add("dragon-wallpaper-top-join");
     let host, current, requested, queued = 0, measured;
@@ -136,6 +226,7 @@
         if(attribute === attributes.scrolled) node.style.removeProperty("--dragon-thread-offset");
     }
     function clearMarks() {
+        releaseMovie();
         chat.frame.remove();
         sidebar.frame.remove();
         chatJoin.frame.remove();
@@ -270,6 +361,7 @@
         if (!style.isConnected) document.head.append(style);
         mount(chat, current.chat.enabled ? candidate : null);
         mount(sidebar, sideCandidate);
+        if (!shared || !sideCandidate) clearStrip();
         host = candidate;
         observeSizes(new Set([candidate, side, ...navs].filter(Boolean)));
         const chatRect = chat.frame.isConnected ? chat.frame.getBoundingClientRect() : candidate.getBoundingClientRect();
@@ -359,6 +451,7 @@
     }
 
     function mount(layer, target) {
+        if (!target && layer === chat) releaseMovie();
         if (!target) layer.frame.remove();
         else if (layer.frame.parentElement !== target) target.prepend(layer.frame);
     }
@@ -487,9 +580,12 @@
         const units = parseFloat(getComputedStyle(layer.frame).width) / rect.width || 1;
         const bleed = picture.blur * 2;
         if (layer.data !== picture.data) {
-            art.backgroundImage = `url("${picture.data}")`;
+            art.backgroundImage = `url("${picture.data.poster || picture.data}")`;
             layer.data = picture.data;
         }
+        if (layer === chat) paintMovie(picture.data, crop, rect, units, bleed);
+        if (layer === sidebar && current.mode === "shared" && picture.data.movie)
+            updateStrip(rect, crop, units, bleed);
         art.opacity = picture.strength / 100;
         const protect = (layer === chat || layer === chatJoin) ? (current.reading ?? 0) : (current.frost ?? 0) * .36;
         const radius = (current.readWidth ?? 58) / 2;
@@ -526,6 +622,7 @@
     }
 
     const schedule = () => { if (!queued) queued = requestAnimationFrame(sync); };
+    motion.addEventListener("change", schedule);
     const resize = new ResizeObserver(schedule);
     const observer = new MutationObserver(records => {
         if (!current?.chat?.enabled && !current?.sidebar?.enabled) return;
@@ -567,7 +664,7 @@
                     return;
                 }
                 const img = new Image();
-                img.src = picture.data;
+                img.src = picture.data.poster || picture.data;
                 try {
                     await img.decode();
                 } catch {
@@ -589,6 +686,15 @@
                 }
             }));
             if (requested !== next) return { applied: false };
+            if (current?.chat?.data !== next.chat?.data || !next.chat?.enabled) {
+                releaseMovie();
+                for (const layer of [chat, chatJoin, sidebar, sideJoin]) {
+                    if (layer.data?.movie) {
+                        layer.data = null;
+                        layer.art.style.backgroundImage = "";
+                    }
+                }
+            }
             current = next;
             return sync();
         }

@@ -24,7 +24,7 @@ sealed class IntroAudio
     bool musicRequested, englishRequested, welcomeRequested, whooshRequested;
     bool englishPlaying, welcomePlaying;
     bool welcomeMayFinish;
-    bool stopped;
+    bool stopped, paused, musicEnded, whooshEnded;
     double elapsed;
     double englishStarted = -1, welcomeStarted = -1;
     double englishEnded = -1, welcomeEnded = -1;
@@ -70,10 +70,10 @@ sealed class IntroAudio
             else if (stopped) ClosePlayer(whoosh);
         };
 
-        music.MediaEnded += delegate { music.Stop(); };
+        music.MediaEnded += delegate { musicEnded = true; music.Stop(); };
         english.MediaEnded += delegate { englishPlaying = false; englishEnded = elapsed; english.Stop(); };
         welcome.MediaEnded += delegate { welcomePlaying = false; welcomeEnded = elapsed; ClosePlayer(welcome); };
-        whoosh.MediaEnded += delegate { whoosh.Stop(); };
+        whoosh.MediaEnded += delegate { whooshEnded = true; whoosh.Stop(); };
         music.MediaFailed += delegate { hasMusic = musicReady = false; ClosePlayer(music); };
         english.MediaFailed += delegate { hasEnglish = englishReady = englishPlaying = false; englishEnded = elapsed; ClosePlayer(english); };
         welcome.MediaFailed += delegate { hasWelcome = welcomeReady = welcomePlaying = false; welcomeEnded = elapsed; ClosePlayer(welcome); };
@@ -195,8 +195,29 @@ sealed class IntroAudio
         return t * t * (3 - 2 * t);
     }
 
-    static void TryPlay(MediaPlayer player)
+    public void Pause()
     {
+        if (paused || stopped) return;
+        paused = true;
+        if (musicRequested && musicReady && !musicEnded) music.Pause();
+        if (englishPlaying) english.Pause();
+        if (whooshRequested && whooshReady && !whooshEnded) whoosh.Pause();
+        if (welcomePlaying) welcome.Pause();
+    }
+
+    public void Resume()
+    {
+        if (!paused || stopped) return;
+        paused = false;
+        if (musicRequested && musicReady && !musicEnded) TryPlay(music);
+        if (englishPlaying) TryPlay(english);
+        if (whooshRequested && whooshReady && !whooshEnded) TryPlay(whoosh);
+        if (welcomePlaying) TryPlay(welcome);
+    }
+
+    void TryPlay(MediaPlayer player)
+    {
+        if (paused) return;
         try { player.Play(); }
         catch (Exception) { }
     }

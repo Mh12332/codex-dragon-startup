@@ -18,7 +18,8 @@ sealed class VideoIntro : Window
     double previousFrame, slowest, startupMs;
     internal const double ExitDuration = 2.15;
     static readonly Point IrisInArtwork = new Point(.753, .386);
-    readonly IntPtr owner;
+    IntPtr owner;
+    readonly Func<IntPtr> foreground;
     readonly Uri video;
     readonly MediaElement player;
     readonly Image restingFrame;
@@ -39,26 +40,32 @@ sealed class VideoIntro : Window
     readonly string mode;
     readonly bool preview;
     readonly Action<string> status;
-    uint initialInput;
-    System.Drawing.Point lastPointer;
-    double exitTime, lostFocusAt = -1;
+    bool escapeHeld;
+    double exitTime, pausedAt = -1, pausedSeconds;
+    internal bool Paused { get { return pausedAt >= 0; } }
+    internal double PlayedSeconds { get { return playing.Elapsed.TotalSeconds; } }
+    internal int Interruptions { get; private set; }
     bool holdingPortrait;
+    bool stoppedByUserOrTimeout;
+    bool fallback;
     Vector exitDrift, exitDriftVelocity;
     byte opacity;
     public bool IsClosed { get; private set; }
     public bool IsPlaying { get; private set; }
+    public bool Completed { get; private set; }
+    public bool OwnerLost { get; private set; }
 
-    public VideoIntro(string path, string portraitPath, string stillPath, IntPtr owner, string mode, string sound, bool preview, Action<string> status, ChatWallpaper.Options settings = null)
+    public VideoIntro(string path, string portraitPath, string stillPath, IntPtr owner, string mode, string sound, bool preview, Action<string> status, ChatWallpaper.Options settings = null, Func<IntPtr> foreground = null)
     {
         settings = settings ?? new ChatWallpaper.Options();
         EarliestExit = Math.Min(9,Math.Max(2.8,settings.HoldMs/1000.0));
         this.mode = mode;
         this.preview = preview;
         this.status = status;
-        if (mode == "full" && !File.Exists(path)) throw new FileNotFoundException("找不到 60 FPS 片头", path);
         if (!File.Exists(stillPath)) throw new FileNotFoundException("找不到片头的紫瞳画面", stillPath);
-        video = new Uri(path);
+        if (mode == "full" && File.Exists(path)) video = new Uri(path);
         this.owner = owner;
+        this.foreground = foreground ?? NativeWindowApi.GetForegroundWindow;
         if (sound != "mute" && mode == "full")
             audio = new IntroAudio(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets"), sound == "all",settings);
         Title = "Codex 龙娘片头";
@@ -72,7 +79,7 @@ sealed class VideoIntro : Window
             Stretch = Stretch.UniformToFill, IsMuted = true, IsHitTestVisible = false
         };
         var still = LoadFrame(stillPath);
-        restingFrame = new Image { Source = mode == "full" ? LoadFrame(portraitPath) : still, Stretch = Stretch.UniformToFill };
+        restingFrame = new Image { Source = mode == "full" && File.Exists(portraitPath) ? LoadFrame(portraitPath) : still, Stretch = Stretch.UniformToFill };
         RenderOptions.SetBitmapScalingMode(restingFrame, BitmapScalingMode.Linear);
         if (mode == "full")
         {
@@ -99,47 +106,33 @@ sealed class VideoIntro : Window
         }
         viewport.SizeChanged += delegate { FitArtwork(); };
         Content = viewport;
-        player.MediaOpened += delegate
-        {
-            startupMs=loading.Elapsed.TotalMilliseconds;
-            playing.Start();
-            if (audio != null) audio.Start();
-            status("正在播放完整片头");
-            IsPlaying = true;
-        };
-        player.MediaEnded += delegate { HoldPortrait(); };
-        player.MediaFailed += delegate { status("视频解码失败，请检查片头素材"); Close(); };
-        monitor.Tick += delegate
-        {
-            bool focused = NativeWindowApi.GetForegroundWindow() == owner;
-            double now = loading.Elapsed.TotalSeconds;
-            if (focused) lostFocusAt = -1;
-            else if (lostFocusAt < 0) lostFocusAt = now;
-            if (!NativeWindowApi.IsWindowVisible(owner) || NativeWindowApi.IsIconic(owner) ||
-                (!focused && now - lostFocusAt >= .65) || (!IsPlaying && now > 6))
-            {
-                status(!IsPlaying && now > 6 ? "视频加载超时" : "窗口已切换，片头已结束");
-                Close();
-            }
-            else if (focused && StartedInteraction())
-            {
-                status("已跟随输入结束片头");
-                Close();
-            }
-            else Position();
+        player.MediaOpened += delegate { if (!fallback) BeginPlayback(); };
+        player.MediaEnded += delegate { if (!IsClosed && !fallback) HoldPortrait(); };
+        player.MediaFailed += delegate { UsePortrait(); };
+        monitor.Tick += delegate { MonitorPlayback(); };
+        MouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) {
+            e.Handled = true;
+            if (IsPlaying && !Paused && PlayedSeconds >= .4 && this.foreground() == this.owner)
+                Skip();
         };
         SourceInitialized += delegate
         {
             overlay = new WindowInteropHelper(this).Handle;
             int style = GetWindowLong(overlay, -20);
-            SetWindowLong(overlay, -20, style | 0x080800A0); // no activation, layered, toolwindow, click-through
+            // Consume an explicit skip click so it cannot activate hidden client controls.
+            SetWindowLong(overlay, -20, style | 0x08080080); // no activation, layered, toolwindow
             SetLayeredWindowAttributes(overlay, 0, 0, 2);
             Position();
         };
         Closed += delegate
         {
-            if(frames>1 && previousFrame>0)
-                LastStats=String.Format("WPF 帧回调  {0:F1} 次/秒   ·   最长间隔 {1:F0} ms\n视频打开  {2:F0} ms   ·   播放 {3:F2} 秒",frames/previousFrame,slowest*1000,startupMs,previousFrame);
+            // A native owner can still pass IsWindow during WM_DESTROY.
+            // Unrequested closes are eligible for one bounded recovery.
+            if (!Completed && !preview && !stoppedByUserOrTimeout)
+                OwnerLost = true;
+            playing.Stop();
+            LastStats=String.Format("播放 {0:F2} 秒   ·   暂停 {1} 次\n加载 {2:F0} ms   ·   最长帧间隔 {3:F0} ms\nWPF 帧回调  {4:F1} 次/秒",
+                PlayedSeconds,Interruptions,startupMs,slowest*1000,previousFrame>0?frames/previousFrame:0);
             IsClosed = true;
             IsPlaying = false;
             monitor.Stop();
@@ -154,6 +147,33 @@ sealed class VideoIntro : Window
             viewport.Children.Clear();
             Content = null;
         };
+    }
+
+    void BeginPlayback()
+    {
+        if (IsClosed || IsPlaying) return;
+        startupMs = loading.Elapsed.TotalMilliseconds;
+        if (!Paused) playing.Start();
+        else if (!fallback) player.Pause();
+        if (audio != null) audio.Start();
+        IsPlaying = true;
+        if (!Paused) status(fallback ? "视频不可用，使用立绘动画" : "正在播放");
+    }
+
+    void UsePortrait()
+    {
+        if (IsClosed || fallback || mode != "full") return;
+        fallback = true;
+        player.Visibility = Visibility.Collapsed;
+        player.Close();
+        BeginPlayback();
+    }
+
+    void Finish()
+    {
+        Completed = true;
+        status(fallback ? "立绘动画已结束 · 请检查片头视频" : "片头已正常结束");
+        Close();
     }
 
     public void Mute()
@@ -189,23 +209,27 @@ sealed class VideoIntro : Window
         if (IsClosed) return;
         positioned = System.Drawing.Rectangle.Empty;
         Position();
-        initialInput = LastInput();
-        lastPointer = System.Windows.Forms.Cursor.Position;
+        escapeHeld = EscapeDown();
         loading.Start();
         monitor.Start();
         if (mode == "full" && !preview) readiness = new IntroReadiness(owner);
         CompositionTarget.Rendering += Render;
         if (mode == "full")
         {
-            player.Source = video;
-            player.Play();
+            if (video == null) UsePortrait();
+            else
+            {
+                try { player.Source = video; player.Play(); }
+                catch (InvalidOperationException) { UsePortrait(); }
+                catch (IOException) { UsePortrait(); }
+            }
         }
         else
         {
             player.Visibility = Visibility.Collapsed;
             playing.Start();
             IsPlaying = true;
-            status(mode == "short" ? "正在播放日常短片头" : "正在播放静态片头");
+            status("正在播放");
         }
     }
 
@@ -248,7 +272,7 @@ sealed class VideoIntro : Window
     void Render(object sender, EventArgs args)
     {
         var stamp = ((RenderingEventArgs)args).RenderingTime;
-        if (!IsPlaying || artworkBounds.IsEmpty || stamp == lastRendering) return;
+        if (!IsPlaying || Paused || artworkBounds.IsEmpty || stamp == lastRendering) return;
         lastRendering = stamp;
         double elapsed = playing.Elapsed.TotalSeconds;
         if(frames>0)slowest=Math.Max(slowest,elapsed-previousFrame);
@@ -267,7 +291,7 @@ sealed class VideoIntro : Window
                 camera.Matrix = lens;
             }
             SetOpacity((byte)Math.Round(255 * IntroOptics.Ease(Math.Min(1, t / .13)) * (1 - IntroOptics.Ease(Math.Max(0,(t-.44)/.56)))));
-            if (t >= 1) { status("片头已正常结束"); Close(); }
+            if (t >= 1) Finish();
             return;
         }
         if (exitStarted < 0) SetOpacity((byte)Math.Round(255 * IntroOptics.Ease(Math.Min(1, elapsed / .18))));
@@ -282,9 +306,8 @@ sealed class VideoIntro : Window
         if (progress >= 1)
         {
             if (audio != null) audio.AllowWelcomeTail();
-            status("片头已正常结束");
             SetOpacity(0);
-            Close();
+            Finish();
             return;
         }
 
@@ -328,24 +351,75 @@ sealed class VideoIntro : Window
         return transform;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    struct InputStamp { public uint Size, Tick; }
-    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputStamp stamp);
-    static uint LastInput()
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    static bool EscapeDown() { return GetAsyncKeyState(0x1B) < 0; }
+
+    void Skip()
     {
-        var stamp = new InputStamp { Size = (uint)Marshal.SizeOf(typeof(InputStamp)) };
-        return GetLastInputInfo(ref stamp) ? stamp.Tick : 0;
+        stoppedByUserOrTimeout = true;
+        status("已手动跳过片头");
+        Close();
     }
 
-    bool StartedInteraction()
+    // Electron may hand focus to the shell and replace its initial window well
+    // after decoding begins. Keep the video, animation clock and sound together.
+    internal void FollowWorkspace(IntPtr window)
     {
-        uint latest = LastInput();
-        if (latest == initialInput) return false;
-        var pointer = System.Windows.Forms.Cursor.Position;
-        bool moved = pointer != lastPointer;
-        lastPointer = pointer;
-        initialInput = latest;
-        return !moved || System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None;
+        if (preview || IsClosed || window == owner || window == IntPtr.Zero || window != foreground()) return;
+        try { new WindowInteropHelper(this).Owner = window; }
+        catch (InvalidOperationException) { return; }
+        catch (System.ComponentModel.Win32Exception) { return; }
+        owner = window;
+        if (readiness != null) { readiness.Dispose(); readiness = new IntroReadiness(window); }
+        positioned = System.Drawing.Rectangle.Empty;
+        Position();
+    }
+
+    void MonitorPlayback()
+    {
+        if (IsClosed) return;
+        double now = loading.Elapsed.TotalSeconds;
+        if (!NativeWindowApi.IsWindow(owner))
+        {
+            OwnerLost = !preview;
+            status("工作区窗口已重建");
+            Close();
+            return;
+        }
+        if (foreground() != owner || !NativeWindowApi.IsWindowVisible(owner) || NativeWindowApi.IsIconic(owner))
+        {
+            if (!Paused)
+            {
+                pausedAt = now;
+                Interruptions++;
+                playing.Stop();
+                SetOpacity(0);
+                if (IsPlaying && mode == "full" && !holdingPortrait && !fallback) player.Pause();
+                if (audio != null) audio.Pause();
+                status("已暂停，等待返回工作区");
+            }
+            if (now - pausedAt >= 12) { stoppedByUserOrTimeout = true; status("离开工作区超过 12 秒，已停止"); Close(); }
+            return;
+        }
+        if (Paused)
+        {
+            pausedSeconds += now - pausedAt;
+            pausedAt = -1;
+            escapeHeld = EscapeDown();
+            if (IsPlaying)
+            {
+                if (mode == "full" && !holdingPortrait && !fallback) player.Play();
+                playing.Start();
+            }
+            if (audio != null) audio.Resume();
+            status("已返回工作区，继续播放");
+        }
+        bool escape = EscapeDown();
+        if (escape && !escapeHeld && IsPlaying) { Skip(); return; }
+        escapeHeld = escape;
+        if (!IsPlaying && now - pausedSeconds > 4) UsePortrait();
+        else if (now - pausedSeconds > 22) { stoppedByUserOrTimeout = true; status("渲染超时，片头已结束"); Close(); }
+        else Position();
     }
 
     void SetOpacity(byte value)

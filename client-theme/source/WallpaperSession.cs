@@ -19,40 +19,59 @@ sealed class WallpaperSession : IDisposable
     int revision;
     public volatile int LaunchedPid;
     sealed class Cached {
-        public string path, data, hash;
+        public string path, hash;
+        public object data;
         public DateTime modified;
     }
     readonly Cached[] images={new Cached(),new Cached()};
     Thread worker;
+    bool relaunch;
     volatile bool stopping;
-    volatile string status = "从托盘打开 Codex 后应用壁纸";
+    internal const string Waiting = "等待从龙娘启动 Codex";
+    volatile string status = Waiting;
     public string Status { get { return status; } }
     public WallpaperSession(string image, string folder) { this.image = image; metricsFile = Path.Combine(folder,"chat-wallpaper-layout.json"); }
     public void Update(ChatWallpaper.Options value)
     {
-        lock (gate) { options = value; revision++; }
+        lock (gate) {
+            options = value; revision++;
+            if (worker == null) status = value.NeedsSession ? Waiting : "页面壁纸已关闭";
+        }
         changed.Set();
     }
     public void Launch()
     {
-        if (worker != null && worker.IsAlive) return;
-        status = "正在连接聊天壁纸…";
-        worker = new Thread(Watch) { IsBackground = true, Name = "Dragon wallpaper" };
-        worker.Start();
+        lock (gate)
+        {
+            if (stopping) return;
+            if (worker != null)
+            {
+                // A new launch can arrive while the previous pipe is still
+                // winding down. Coalesce requests during package discovery.
+                if (LaunchedPid != 0) { relaunch = true; changed.Set(); }
+                return;
+            }
+            status = "正在连接聊天壁纸…";
+            worker = new Thread(Watch) { IsBackground = true, Name = "Dragon wallpaper" };
+            worker.Start();
+        }
     }
-    static string StoreClient()
+    internal static string StoreClient()
     {
-        const string probe = "$ErrorActionPreference='Stop';$p=Get-AppxPackage -Name OpenAI.Codex;if($p.SignatureKind -ne 'Store' -or $p.PackageFamilyName -ne 'OpenAI.Codex_2p2nqsd0c76g0'){exit 2};[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write($p.InstallLocation)";
+        const string probe = "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';$p=Get-AppxPackage -Name OpenAI.Codex;" +
+            "if($p.SignatureKind -ne 'Store' -or $p.PackageFamilyName -ne 'OpenAI.Codex_2p2nqsd0c76g0'){exit 2};" +
+            "$app=($p | Get-AppxPackageManifest).Package.Applications.Application | Where-Object Id -eq 'App';" +
+            "[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write((Join-Path $p.InstallLocation $app.Executable))";
         var path = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
         using (var proc = Process.Start(new ProcessStartInfo(path, "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(probe))) {
             UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, CreateNoWindow = true }))
         {
             var read = proc.StandardOutput.ReadToEndAsync();
             if (!proc.WaitForExit(15000)) { proc.Kill(); throw new IOException("商店包查询超时"); }
-            string root = read.Result.Trim();
-            if (proc.ExitCode != 0 || !Path.IsPathRooted(root)) throw new IOException("未找到 Codex 商店版");
-            var exe = Path.Combine(root,@"app\ChatGPT.exe");
-            if (!File.Exists(exe)) throw new IOException("客户端安装路径已变更");
+            string result = read.Result.Trim();
+            if (proc.ExitCode != 0 || !Path.IsPathRooted(result)) throw new IOException("未找到 Codex 商店版");
+            var exe = Path.GetFullPath(result);
+            if (!ShellIdentity.IsClient(exe) || !File.Exists(exe)) throw new IOException("客户端安装路径已变更");
             return exe;
         }
     }
@@ -69,10 +88,13 @@ sealed class WallpaperSession : IDisposable
             if (file.Length > 12 * 1024 * 1024 || file.Length < 8) throw new IOException("图片大小超出范围");
             using (var reader = new BinaryReader(file)) bytes = reader.ReadBytes((int)file.Length);
         }
-        var kind = bytes[0] == 137 && bytes[1] == 80 ? "png" : bytes[0] == 255 && bytes[1] == 216 ? "jpeg" : null;
-        if (kind == null) throw new IOException("请选择 PNG 或 JPEG 图片");
+        var kind = bytes[0] == 137 && bytes[1] == 80 ? "png" : bytes[0] == 255 && bytes[1] == 216 ? "jpeg" : ThemeFile.IsMp4(bytes) ? "mp4" : null;
+        if (kind == null) throw new IOException("请选择 PNG、JPEG 或 MP4 壁纸");
+        if(kind=="mp4"){
+            var poster="data:image/jpeg;base64,"+Convert.ToBase64String(ThemeFile.MovieCover(bytes));
+            cache.data=index==0 ? (object)new {poster, movie="data:video/mp4;base64,"+Convert.ToBase64String(bytes)} : poster;
+        }else cache.data="data:image/" + kind + ";base64," + Convert.ToBase64String(bytes);
         using(var sha=System.Security.Cryptography.SHA256.Create())cache.hash=Convert.ToBase64String(sha.ComputeHash(bytes));
-        cache.data="data:image/" + kind + ";base64," + Convert.ToBase64String(bytes);
         cache.path=path;cache.modified=modified;
         }
         return new { enabled = true, strength = Limit(p.Strength,0,100), blur = Limit(p.Blur,0,16),
@@ -81,9 +103,24 @@ sealed class WallpaperSession : IDisposable
     }
     static int Limit(int value,int min,int max) { return Math.Max(min,Math.Min(value,max)); }
     static Dictionary<string,object> Map(object value) { return (Dictionary<string,object>)value; }
-    sealed class Page { public string session,chat,side; public int context, revision = -1; }
+    sealed class Page { public string session,chat,side,loader; public int context, revision = -1; }
 
     void Watch()
+    {
+        while (true)
+        {
+            WatchClient();
+            lock (gate)
+            {
+                LaunchedPid = 0;
+                if (stopping || !relaunch) { worker = null; return; }
+                relaunch = false;
+                status = "正在重新连接聊天壁纸…";
+            }
+        }
+    }
+
+    void WatchClient()
     {
         bool started = false;
         try
@@ -107,7 +144,11 @@ sealed class WallpaperSession : IDisposable
                 {
                     ChatWallpaper.Options value;
                     int version;
-                    lock (gate) { value = options; version = revision; }
+                    lock (gate)
+                    {
+                        if (relaunch && !pipe.Running) break;
+                        value = options; version = revision; relaunch = false;
+                    }
                     if (stopping || value.NativeLaunch) { value = new ChatWallpaper.Options { Enabled = false }; version = -2; }
                     var sidePicture = value.SidebarMode == "art"
                         ? new ChatWallpaper.PictureOptions { Strength=Limit(value.ArtOpacity,10,85), Blur=0, Zoom=Limit(value.ArtScale,120,250) }
@@ -144,9 +185,11 @@ sealed class WallpaperSession : IDisposable
                             var frame = Map(tree["frame"]);
                             if (!Workspace(frame["url"])) continue;
                             int context = Convert.ToInt32(pipe.Call("Page.createIsolatedWorld",new { frameId=frame["id"],worldName="CodexDragon.ChatWallpaper" },page.session)["executionContextId"]);
-                            if (page.context != context || page.revision != version)
+                            object loader;
+                            frame.TryGetValue("loaderId",out loader);
+                            bool fresh = page.context != context || page.loader != (string)loader;
+                            if (fresh || page.revision != version)
                             {
-                                var fresh=page.context!=context;
                                 var chat=value.Enabled && value.Strength>0 ? images[0].hash:null;
                                 var side=sideEnabled ? images[1].hash:null;
                                 var delta=json.Serialize(new {
@@ -155,8 +198,9 @@ sealed class WallpaperSession : IDisposable
                                 });
                                 var expression=fresh ? "("+code+")" : "globalThis.__codexDragonWallpaper.set";
                                 var response = pipe.Call("Runtime.evaluate",new { contextId=context,expression=expression+"(Object.assign("+payload+",{images:"+delta+"}))",awaitPromise=true,returnByValue=true },page.session);
-                                if (response.ContainsKey("exceptionDetails")) continue;
+                                if (response.ContainsKey("exceptionDetails")) { page.context = 0; continue; }
                                 page.chat=chat;page.side=side;
+                                page.loader = (string)loader;
                                 page.context = context; page.revision = version;
                             }
                             var metrics = Map(pipe.Call("Runtime.evaluate", new { contextId=context, expression="globalThis.__codexDragonWallpaper?.layout?.() ?? null",returnByValue=true },page.session)["result"]);
@@ -190,7 +234,7 @@ sealed class WallpaperSession : IDisposable
                     if (stopping) break;
                     changed.WaitOne(applied ? 6500 : 1050);
                 } while (pipe.Running);
-                status = "从托盘打开 Codex 后应用壁纸";
+                status = Waiting;
             }
         }
         catch (Exception ex)
@@ -202,7 +246,7 @@ sealed class WallpaperSession : IDisposable
                 catch (Exception error) { status += " · " + error.Message; }
             }
         }
-        finally { images[0]=new Cached();images[1]=new Cached();LaunchedPid=0; try { File.Delete(metricsFile); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        finally { images[0]=new Cached();images[1]=new Cached();try { File.Delete(metricsFile); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
     static bool Workspace(object url)
     {
@@ -211,7 +255,8 @@ sealed class WallpaperSession : IDisposable
     }
     public void Dispose()
     {
-        stopping = true; changed.Set();
-        if (worker == null || worker.Join(2200)) changed.Dispose();
+        Thread current;
+        lock (gate) { stopping = true; current = worker; changed.Set(); }
+        if (current == null || current.Join(2200)) changed.Dispose();
     }
 }

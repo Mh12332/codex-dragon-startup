@@ -100,7 +100,11 @@ sealed class WallpaperPipe : IDisposable
             }
         }
         catch (Exception) { }
-        finally { replies.CompleteAdding(); }
+        finally {
+            replies.CompleteAdding();
+            var notify = PageChanged;
+            if (notify != null) notify();
+        }
     }
     public Dictionary<string,object> Call(string method, object parameters, string session)
     {

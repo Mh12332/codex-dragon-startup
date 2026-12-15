@@ -34,6 +34,7 @@ sealed class ChatWallpaper
         if (!value.TopLight.HasValue) value.TopLight = legacy.DecorateChrome;
         if (!value.AppearanceVersion.HasValue && legacy.DecorateChrome && value.SidebarMode == "off")
             value.SidebarMode = "art";
+        ThemeFile.Normalize(value);
         return value;
     }
 
@@ -175,6 +176,14 @@ sealed class ChatWallpaper
         public int Voice { get; set; }
         public int Effects { get; set; }
         public int RepeatMinutes { get; set; }
+        // 2.0 wrote 10 even if the user never touched the repeat slider.
+        // Keep custom intervals and make the old default opt-in.
+        bool? shortenRepeats;
+        public bool ShortenRepeats
+        {
+            get { return shortenRepeats ?? (RepeatMinutes > 0 && RepeatMinutes != 10); }
+            set { shortenRepeats = value; }
+        }
         public int HoldMs { get; set; }
         public bool NativeLaunch { get; set; }
         public bool RepairIcon { get; set; }

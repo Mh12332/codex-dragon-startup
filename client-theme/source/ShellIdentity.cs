@@ -6,6 +6,12 @@ using System.Text;
 static class ShellIdentity
 {
     internal const string Id = "OpenAI.Codex_2p2nqsd0c76g0!App";
+    internal static bool IsClient(string path)
+    {
+        return path.IndexOf(@"\WindowsApps\OpenAI.Codex_", StringComparison.OrdinalIgnoreCase) >= 0 &&
+            (path.EndsWith(@"_2p2nqsd0c76g0\app\ChatGPT.exe", StringComparison.OrdinalIgnoreCase) ||
+             path.EndsWith(@"_2p2nqsd0c76g0\app\Codex.exe", StringComparison.OrdinalIgnoreCase));
+    }
     [StructLayout(LayoutKind.Sequential)] struct Key { public Guid guid; public uint pid; }
     [StructLayout(LayoutKind.Explicit,Size=24)] struct Variant {
         [FieldOffset(0)] public ushort type;
@@ -37,8 +43,7 @@ static class ShellIdentity
             GetWindowThreadProcessId(hwnd,out pid);
             using(var process=Process.GetProcessById(pid)) {
                 var path=process.MainModule.FileName;
-                if(path.IndexOf(@"\WindowsApps\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase)<0 ||
-                   !path.EndsWith(@"_2p2nqsd0c76g0\app\ChatGPT.exe",StringComparison.OrdinalIgnoreCase))return "未识别客户端";
+                if(!IsClient(path))return "未识别客户端";
                 var app=new StringBuilder(512);int length=app.Capacity;
                 int result=GetApplicationUserModelId(process.Handle,ref length,app);
                 if(result==0) return "原生应用身份 · "+app;

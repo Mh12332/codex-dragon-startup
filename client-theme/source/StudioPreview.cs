@@ -11,6 +11,8 @@ using Pic=ChatWallpaper.PictureOptions;
 sealed class StudioPreview:FrameworkElement
 {
     public ChatWallpaper.Options Value;
+    public ClientColors Palette;
+    public bool Dark,ColorSample;
     public bool Side;
     public double SideFraction=.238;
     public double LayoutScale=.58;
@@ -21,6 +23,8 @@ sealed class StudioPreview:FrameworkElement
     readonly Brush top=ChromeDecoration.TopLight();
     readonly string[] keys=new string[2];
     readonly BitmapSource[] images=new BitmapSource[2];
+    readonly string[] paths=new string[2];
+    readonly BitmapSource[] originals=new BitmapSource[2];
     readonly System.Windows.Threading.DispatcherTimer wheel=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(420)};
     public StudioPreview(){
         Cursor=Cursors.Hand;
@@ -46,12 +50,35 @@ sealed class StudioPreview:FrameworkElement
         d.DrawText(new FormattedText(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,new Typeface("Microsoft YaHei UI"),size,b,1),new Point(x,y));
     }
     BitmapSource ImageFor(Pic p,int i){
-        string path=File.Exists(p.Image)?p.Image:DragonContext.StillPath;
-        var key=path+"#"+p.Blur;
-        if(keys[i]==key)return images[i];
         try{
-            var img=new BitmapImage();img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;
-            img.DecodePixelWidth=740;img.UriSource=new Uri(path);img.EndInit();img.Freeze();
+            var fileInfo = String.IsNullOrEmpty(p.Image) ? null : new FileInfo(p.Image);
+            if (fileInfo == null || !fileInfo.Exists) fileInfo = new FileInfo(DragonContext.StillPath);
+            string source = fileInfo.FullName + "#" + fileInfo.LastWriteTimeUtc.Ticks;
+            var key=source+"#"+p.Blur;
+            if(keys[i]==key)return images[i];
+            // Keep only the two current preview sources. Dragging the blur
+            // slider or switching tabs should not decode a large PNG again.
+            if (paths[i] != source)
+            {
+                using (var file = ThemeFile.PreviewStream(fileInfo.FullName))
+                {
+                    var decoder = BitmapDecoder.Create(file, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    var frame = decoder.Frames[0];
+                    int width = frame.PixelWidth, height = frame.PixelHeight;
+                    file.Position = 0;
+                    var decoded = new BitmapImage();
+                    decoded.BeginInit();
+                    decoded.CacheOption = BitmapCacheOption.OnLoad;
+                    if (height > width * 2L) decoded.DecodePixelHeight = Math.Min(1480, height);
+                    else decoded.DecodePixelWidth = Math.Min(740, width);
+                    decoded.StreamSource = file;
+                    decoded.EndInit();
+                    decoded.Freeze();
+                    originals[i] = decoded;
+                    paths[i] = source;
+                }
+            }
+            var img = originals[i];
             BitmapSource finished=img;
             if(p.Blur>0 && img.PixelHeight<3000){
                 var v=new DrawingVisual{Effect=new BlurEffect{Radius=p.Blur*.74}};
@@ -78,9 +105,11 @@ sealed class StudioPreview:FrameworkElement
     protected override void OnRender(DrawingContext d){
         var o=Value;if(o==null||ActualWidth<10||ActualHeight<10)return;
         double w=ActualWidth,h=ActualHeight;
-        Color paper=(Color)ColorConverter.ConvertFromString(o.DarkStudio?"#1E2032":"#F6F4FD");
+        Color paper=(Color)ColorConverter.ConvertFromString(Palette.Get(Dark,"surface"));
         var surface=new SolidColorBrush(paper);
-        var ink=B(o.DarkStudio?"#EEEFFF":"#303552");var quiet=B(o.DarkStudio?"#B7BCD7":"#616583");
+        var ink=B(Palette.Get(Dark,"ink"));var quiet=ink.Clone();
+        quiet.Opacity=.55+Int32.Parse(Palette.Get(Dark,"contrast"))*.004;
+        var accent=B(Palette.Get(Dark,"accent"));var selection=accent.Clone();selection.Opacity=.19;
         double sw=w*SideFraction,lh=34;
         var side=new Rect(0,lh,sw,h-lh);var chat=new Rect(sw,lh,w-sw,h-lh);var all=new Rect(0,lh,w,h-lh);
         d.PushClip(new RectangleGeometry(new Rect(0,0,w,h),9,9));
@@ -123,18 +152,27 @@ sealed class StudioPreview:FrameworkElement
         d.DrawLine(new Pen(B("#24767598"),1),new Point(sw,lh),new Point(sw,h));
         d.PushClip(new RectangleGeometry(side));
         Label(d,"＋  新聊天",10,55,12,ink);Label(d,"项目",12,107,11,quiet);
-        d.DrawRoundedRectangle(B("#26645BB5"),null,new Rect(5,136,sw-10,32),6,6);
+        d.DrawRoundedRectangle(selection,null,new Rect(5,136,sw-10,32),6,6);
         Label(d,"龙娘外观",12,143,12,ink);Label(d,"摄影诗",12,185,12,quiet);Label(d,"角色设定",12,220,12,quiet);
         d.Pop();
         d.PushClip(new RectangleGeometry(chat));
         double left=sw+chat.Width*.11;
         Label(d,"工作区",sw+12,46,12,ink);
-        Label(d,"今天想做点什么？",left,h*.33,Math.Min(21,chat.Width*.074),ink);
-        Label(d,"从一个想法开始。",left,h*.33+40,13,quiet);
+        if(ColorSample){
+            double y=h*.27;
+            d.DrawRoundedRectangle(surface,null,new Rect(left-10,y-10,chat.Width*.78,134),9,9);
+            Label(d,"工作区配色",left+8,y,18,ink);
+            Label(d,"$  设计助手",left+8,y+33,15,B(Palette.Get(Dark,"skill")));
+            Label(d,"+  新增代码",left+8,y+63,15,B(Palette.Get(Dark,"diffAdded")));
+            Label(d,"−  删除代码",left+8,y+91,15,B(Palette.Get(Dark,"diffRemoved")));
+        }else{
+            Label(d,"今天想做点什么？",left,h*.33,Math.Min(21,chat.Width*.074),ink);
+            Label(d,"从一个想法开始。",left,h*.33+40,13,quiet);
+        }
         d.DrawRoundedRectangle(surface,new Pen(B("#387775A9"),1),new Rect(left,h-96,chat.Width*.78,76),14,14);
         Label(d,"和 Codex 一起工作",left+12,h-85,12,quiet);
         Label(d,"＋",left+11,h-53,17,quiet);
-        d.DrawEllipse(B("#7965CC"),null,new Point(w-chat.Width*.11-22,h-41),11,11);
+        d.DrawEllipse(accent,null,new Point(w-chat.Width*.11-22,h-41),11,11);
         Label(d,"↑",w-chat.Width*.11-27,h-51,12,Brushes.White);
         d.Pop();d.Pop();
     }

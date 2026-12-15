@@ -1,4 +1,4 @@
-﻿param([switch]$Package)
+﻿param([switch]$Package, [switch]$Test, [switch]$VisualTests)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -12,8 +12,30 @@ $src = Join-Path $root 'source'
 $build = Join-Path $root 'bin'
 New-Item -ItemType Directory -Path $build -Force | Out-Null
 $out = Join-Path $build 'CodexDragon.exe'
-& "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /main:DragonTray "/win32icon:$src\Dragon.ico" "/resource:$src\Tray.ico,dragon.tray.ico" "/resource:$src\TrayDark.ico,dragon.dark.ico" "/resource:$src\chat-wallpaper.js,dragon.wallpaper.js" "/out:$out" $refs (Get-ChildItem -LiteralPath $src -Filter '*.cs').FullName
+$sources = (Get-ChildItem -LiteralPath $src -Filter '*.cs').FullName
+$resources = "/win32icon:$src\Dragon.ico", "/resource:$src\Tray.ico,dragon.tray.ico", "/resource:$src\TrayDark.ico,dragon.dark.ico", "/resource:$src\chat-wallpaper.js,dragon.wallpaper.js"
+& "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /main:DragonTray $resources "/out:$out" $refs $sources
 if ($LASTEXITCODE) { throw "编译失败 ($LASTEXITCODE)" }
+if ($Test -or $VisualTests) {
+    $checks = Join-Path $build 'checks'
+    New-Item -ItemType Directory -Path $checks -Force | Out-Null
+    Push-Location -LiteralPath (Split-Path $root -Parent)
+    try {
+        $tests = @('StartupTests')
+        if ($VisualTests) {
+            Copy-Item -LiteralPath "$root\assets" -Destination $checks -Recurse -Force
+            $tests += 'StudioTests','Timings'
+        }
+        foreach ($testName in $tests) {
+            $runner = Join-Path $checks "$testName.exe"
+            & "$framework\csc.exe" /nologo /codepage:65001 /target:exe /optimize+ "/main:$testName" $resources "/out:$runner" $refs $sources "$root\tools\$testName.cs"
+            if ($LASTEXITCODE) { throw "$testName 编译失败" }
+            & $runner
+            if ($LASTEXITCODE) { throw "$testName 未通过" }
+        }
+    } finally { Pop-Location }
+    if (!$Package) { return }
+}
 $dest = Join-Path $root 'CodexDragon.exe'
 $pending = Join-Path $root 'CodexDragon.pending.exe'
 Copy-Item -LiteralPath $out -Destination $pending -Force
@@ -29,7 +51,7 @@ if ($Package) {
     try {
         New-Item -ItemType Directory -Path "$stage\assets" | Out-Null
         Copy-Item $out $stage
-        foreach ($name in 'intro-eye.png','intro-portrait.png','intro-plate.mp4','intro-bgm.wav','intro-whoosh.wav','intro-voice-en.wav','intro-voice-welcome.wav') {
+        foreach ($name in 'Astra.mp4','intro-eye.png','intro-portrait.png','intro-plate.mp4','intro-bgm.wav','intro-whoosh.wav','intro-voice-en.wav','intro-voice-welcome.wav') {
             Copy-Item -LiteralPath (Join-Path "$root\assets" $name) -Destination "$stage\assets"
         }
         Copy-Item -LiteralPath "$root\..\LICENSE","$root\..\CHANGELOG.md" -Destination $stage

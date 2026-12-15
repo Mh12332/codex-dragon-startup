@@ -46,6 +46,7 @@ sealed class ChromeDecoration : IDisposable
         candidate = introPlaying ? IntPtr.Zero : window;
         if (introPlaying || (owner != IntPtr.Zero && !NativeWindowApi.IsWindow(owner)))
             Attach(IntPtr.Zero);
+        refresh.Enabled = candidate != IntPtr.Zero || owner != IntPtr.Zero;
     }
 
     void Attach(IntPtr window)
@@ -120,7 +121,7 @@ sealed class ChromeDecoration : IDisposable
         var frame = NativeWindowApi.Frame(target);
         uint dpi = GetDpiForWindow(target);
         probe = Task.Factory.StartNew(() => {
-            var snapshot = ReadLayout(target, frame);
+            var snapshot = ReadLayout(target, frame, showArt);
             // A query during a layout transition is not a reason to hide the last good drawing.
             if (snapshot == null || NativeWindowApi.OuterFrame(target) != outer ||
                 GetDpiForWindow(target) != dpi) return null;
@@ -310,15 +311,17 @@ sealed class ChromeDecoration : IDisposable
     }
 
     // Collect only geometry. Text labels and content in the workspace are never read.
-    static Layout ReadLayout(IntPtr owner, Bounds frame)
+    static Layout ReadLayout(IntPtr owner, Bounds frame, bool includeRail)
     {
         try
         {
             var root = AutomationElement.FromHandle(owner);
-            var candidates = root.FindAll(TreeScope.Descendants, new OrCondition(
-                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group),
+            var match = new OrCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuBar),
-                new PropertyCondition(AutomationElement.ClassNameProperty, "ChromeNodeCaptionButtonContainer")));
+                new PropertyCondition(AutomationElement.ClassNameProperty, "ChromeNodeCaptionButtonContainer"));
+            if (includeRail) match = new OrCondition(match,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group));
+            var candidates = root.FindAll(TreeScope.Descendants, match);
             Bounds rail = Bounds.Empty, menu = Bounds.Empty, caption = Bounds.Empty;
             AutomationElement railElement = null;
             foreach (AutomationElement element in candidates)
