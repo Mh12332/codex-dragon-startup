@@ -1,14 +1,35 @@
 # Codex Dragon · 龙娘外观中心
 
-给 Windows 商店版 Codex 加上龙娘启动片头和聊天壁纸。内置《Astra · 星轨》动态壁纸，可与侧栏共享全景，正文中央的壁纸自动淡化。也可以单独调整客户端配色、片头、声音和顶栏光效。
+为 Windows 商店版 Codex 换上 **GPT-6.3 Astra** 的电影片头和动态壁纸。你可以让侧栏星盘跟随她眼中的星轨转动，也可以只调整配色、顶栏和声音。
 
-**v2.3.1** · [下载 Windows 运行包](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/CodexDragon-Windows.zip) · [单独下载星轨 MP4](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/Astra.mp4) · [更新日志](./CHANGELOG.md) · [雷鸟眼镜连接指南](#雷鸟眼镜连接指南)
+**[下载 v2.3.1 Windows 运行包](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/CodexDragon-Windows.zip)** · [单独下载星轨壁纸](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/Astra.mp4) · [更新日志](./CHANGELOG.md)
 
-这次更新带来 Astra 6.3 电影片头《The Impossible》、可独立运行的侧栏星轨观测仪和可选的雷鸟 iO 眼镜联动。只使用外观功能时，直接解压运行即可。
+[安装与启动](#安装与启动) · [推荐外观配色](#推荐外观配色) · [雷鸟眼镜连接指南](#雷鸟眼镜连接指南) · [升级与卸载](#升级与卸载)
 
-An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 and 11. Customize the animated intro, wallpaper, sidebar and title bar. Extract the Windows ZIP and run CodexDragon.exe. The settings interface is in Chinese.
+## 从龙娘原型到 Astra
 
-本项目由社区制作，与 OpenAI 无隶属关系。
+**原型参考**　早期龙娘形象参考了 ZipZipPipe 在哔哩哔哩发布的[角色三视图](https://www.bilibili.com/opus/1238613841710940181)。
+
+**角色再设计**　[Mh12332](https://github.com/Mh12332) 在这一原型基础上重新设计了 **GPT-6.3 Astra**，并将设定集《星轨与流墨》发布在独立仓库。Astra 是一位龙族绘师。思考时，星点沿着她的右眼紫瞳绕行，尾尖也会在纸上勾出一个没画完的圈。等她想到答案，才补上最后一笔。
+
+[在线翻阅《星轨与流墨》](https://mh12332.github.io/astra-dragon/) · [打开 Astra 独立设定仓库](https://github.com/Mh12332/astra-dragon)
+
+在电影片头《The Impossible》中，Astra 从腰间展开双翼，压翼升空。动态壁纸《Astra · 星轨》则捕捉了她灵感闪现的一刻，头顶的两道星轨在此时交汇。
+
+本项目为非官方爱好者作品，与 OpenAI 无隶属关系。
+
+*Codex Dragon is an unofficial theme tool for the Microsoft Store edition of Codex on Windows. Mh12332 designed GPT-6.3 Astra based on ZipZipPipe’s character turnaround. The settings interface is in Chinese.*
+
+## 安装与启动
+
+适用于 Windows 10/11 和商店版 Codex，需要系统自带的 .NET Framework 4.x 与 WPF 媒体组件。只使用外观功能时，无需连接眼镜或另装开发工具。
+
+1. 完整解压 **CodexDragon-Windows.zip**，让 `CodexDragon.exe`、`assets` 和 `rayneo` 保持在同一目录。GitHub 自动生成的 Source code 压缩包不含眼镜联动运行时。
+2. 双击 `CodexDragon.exe` 启动或唤回 Codex。已通过官方入口启动的客户端如需使用聊天壁纸，请先保存工作，从 Codex 托盘完全退出，再双击龙娘程序。
+3. 右键通知区域的龙娘图标，选择 **外观设置**。想直接看到星轨效果，可在「主题总览」选择「Astra · 星轨」，再点「保存并应用」。
+4. 如需桌面快捷方式，在「启动设置」选择「创建桌面启动入口」。以后用「Codex · 龙娘版」打开工作区，用「龙娘外观中心」修改设置。
+
+从旧版升级前，请先退出旧版龙娘工具和 Codex，包括托盘中的进程。详见[升级与卸载](#升级与卸载)。
 
 ## 效果预览
 
@@ -16,7 +37,7 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 [![Astra 展翼升空，点击查看电影片头画面](./client-theme/source/AstraFlight.jpg)](./client-theme/assets/intro-plate.mp4)
 
-仓库中的 MP4 仅含画面。要听英文配音、音乐和音效，请在「片头与声音」选择电影版和「全部」，再点击「预览片头」。
+片头视频与音轨分开存放。要听英文配音、音乐和音效，请在「片头与声音」选择电影版和「全部」，再点击「预览片头」。
 
 ### Astra · 星轨
 
@@ -24,13 +45,13 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 头顶的单环随紫瞳星轨亮起，灵感到来时双环交汇，随后渐隐。画面以 1920 × 1080、30 帧每秒静音循环，时长 16 秒。
 
-### 龙之瞳 · 苏醒
+### 早期片头《龙之瞳 · 苏醒》
 
-下图为启动片头使用的两张背景图，可点击查看原图。
+下面两张图是本项目早期的片头背景。要对照新版 Astra 的人物比例与腰翼结构，请查看[角色设定集中的全身三视图](https://mh12332.github.io/astra-dragon/#p1)。
 
-| 原设定版 | 折射余像 · 紫瞳 |
+| 早期背景 | 折射余像 · 紫瞳 |
 | :---: | :---: |
-| [![龙娘片头背景：原设定版](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png) | [![龙娘片头背景：折射余像紫瞳版](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png) |
+| [![早期龙娘片头背景](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E5%8E%9F%E8%AE%BE%E5%AE%9A%E7%89%88.png) | [![龙娘片头背景：折射余像紫瞳版](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png)](./%E9%BE%99%E5%A8%98%E8%83%8C%E6%99%AF-%E6%8A%98%E5%B0%84%E4%BD%99%E5%83%8F-%E7%B4%AB%E7%9E%B3.png) |
 
 旧版效果可打开 [`龙娘启动预览.html`](./龙娘启动预览.html)，即可在浏览器中交互预览启动动画。预览页面会读取同目录中的两张 PNG 图片，请保持这些文件一起下载和存放。
 
@@ -51,20 +72,7 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 | 前景 | `#253659` |
 | 字体 | 系统 |
 
-源码仓库附有 [更新日志](./CHANGELOG.md)。
-
-## 安装与启动
-
-1. 下载并完整解压 **CodexDragon-Windows.zip**，保持 `CodexDragon.exe`、`assets` 和 `rayneo` 在同一目录。GitHub 自动生成的 Source code 压缩包不含眼镜联动运行时。
-2. 双击 `CodexDragon.exe` 启动或唤回 Codex。以后也可双击龙娘托盘图标。官方图标保留原来的启动方式。
-3. 右键系统通知区域的 **Codex 龙娘 → 外观设置**。在「启动设置」中选择「创建桌面启动入口」，可分别用「Codex · 龙娘版」启动客户端、用「龙娘外观中心」更改外观。修改后点击「保存并应用」。
-4. 已建立的壁纸连接会自动应用新设置。通过官方入口打开的工作区可以播放片头和显示顶栏光效。如需聊天壁纸，请先保存工作，从 Codex 自己的托盘完全退出，再双击龙娘程序启动一次。
-
-要求 Windows 10/11、Windows 商店版 Codex、系统 .NET Framework 4.x 与 WPF 媒体组件。壁纸通过 C# 管理只属于本次启动进程的私有管道，脚本内嵌于 EXE，通过商店包信息定位客户端。使用安装包无需 Python、Node.js 或 FFmpeg。壁纸依赖客户端页面布局；未匹配时可继续使用原生界面。连接结果在托盘和设置页显示。
-
-### 启动设置
-
-首次替换旧版本时，请保存工作，完全退出旧版龙娘工具和客户端（包括托盘），再双击 `CodexDragon.exe`。旧进程无法在运行期间补上商店身份。
+## 启动设置
 
 - **启动或唤回客户端** 优先使用现有窗口。启用聊天壁纸或星轨时，工具通过当前用户的商店执行别名启动客户端，启动前核对程序路径、包系列、应用 ID 及壁纸连接。别名不可用时自动改走官方入口，暂不启用页面壁纸。
 - **从官方入口启动** 本次直接激活商店应用，不更改已保存的偏好。也可使用命令行参数 `--native`。
@@ -91,7 +99,7 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 **连不上时**　打开「连接与扫码…」查看状态。网关重启后需重新扫码。若显示「外部网关」，请使用那个网关的配对码。若显示「协议不兼容」，请核对手机端 rApp 版本。检查访客网络隔离、VPN 和防火墙是否影响手机到电脑的 TCP 7443 连接。控制端口 8769 仅供本机使用。详见[联动排查手册](https://github.com/Mh12332/codex-dragon-startup/blob/v2.3.1/client-theme/rayneo/README.md)。
 
-## 启动与主题
+## 外观与播放设置
 
 - 双击「Codex · 龙娘版」会优先激活已有工作区。聊天壁纸、独立壁纸或紫瞳插画需要增强启动，其他情况走商店入口。可以强制原生启动，此时页面壁纸暂停。启动工具不会强制关闭现有客户端。
 - 增强启动仅为本次启动的客户端主窗口补充缺失的任务栏关联，不修改商店程序、注册表或已有的窗口标识。可在「启动设置」关闭。遇到白纸图标时可在「诊断与维护」手动修复。
@@ -120,13 +128,13 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 可以调整可见度、模糊、缩放、铺放和边缘渐变。预览中的文本和代码为示例。系统高对比度模式会收起页面壁纸。客户端深浅色或窗口尺寸变化时，墙纸渐变会按当前布局重新计算。
 
-### 升级与卸载
+## 升级与卸载
 
 升级时请先保存工作，完全退出 Codex，再从旧版托盘退出龙娘工具，随后运行新版。若旧托盘仍在运行，启动请求会继续由旧版处理。旧片头、声音和边缘装饰偏好在首次保存时迁移。开启壁纸时复制的自定义图保存在当前用户的 `%LOCALAPPDATA%\CodexDragonBackdrop\wallpapers`，可通过设置中的 **清理闲置图片** 清除未选用的副本。
 
 卸载时先取消登录启动、退出龙娘工具，再删除解压目录。如需同时清除设置和图片缓存，可删除当前用户的 `%LOCALAPPDATA%\CodexDragonBackdrop`。其中包含旧版 `config.json`、统一外观配置 `chat-wallpaper.json`、壁纸缓存和会话布局数据。
 
-### 从源码构建
+## 从源码构建
 
 仅编译程序可直接执行 `.\client-theme\build.ps1`。制作含眼镜联动的运行包时，请先安装 npm，并把 [Node.js v24.24.0 Windows x64 官方 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) 解压到 `client-theme/bin`，保留版本目录和其中的 LICENSE。在项目根目录执行
 
@@ -141,13 +149,13 @@ npm ci --prefix .\client-theme\rayneo --ignore-scripts
 
 仓库中的 HTML 为历史预览。当前版本以外观中心的「预览片头」为准。离线渲染脚本 `client-theme/source/render-intro.mjs` 需要 Node.js、Chromium 和 FFmpeg。历史 Python 壁纸原型不参与构建或运行。
 
-## 素材与致谢
+## 素材、许可与致谢
 
 - 眼镜联动基于 [Tobi1chi/OpenRayneo](https://github.com/Tobi1chi/OpenRayneo/tree/25b5150)。其网关及协议沿用 Apache-2.0，见 `rayneo/LICENSE`。运行包附带的 Node.js 和 npm 依赖各自遵循原许可证，见 `rayneo/NODE-LICENSE.txt` 及各依赖目录。
 
 - 私有管道句柄传递参考历史 Python 原型中注明的 [Sunroom transport](https://github.com/sunmy0619/codex-sunroom-theme/blob/main/transport.py)。
 
-- 角色设定参考：ZipZipPipe 发布于哔哩哔哩的[角色三视图](https://www.bilibili.com/opus/1238613841710940181)。
+- [龙娘原型与 Astra 再设计署名](#从龙娘原型到-astra)见本文开头。角色原画和设计说明在 [Mh12332/astra-dragon](https://github.com/Mh12332/astra-dragon) 单独发布。
 - OpenAI Blossom 品牌图形参考：[OpenAI Brand](https://openai.com/brand/)。
 - Codex 和 ChatGPT 名称及相关商标属于其各自权利人。本项目为非官方爱好者美化项目。
 

@@ -6,6 +6,8 @@
 
 ### Astra 6.3 电影片头《The Impossible》
 
+龙娘原型参考了 ZipZipPipe 发布的[角色三视图](https://www.bilibili.com/opus/1238613841710940181)。[Mh12332](https://github.com/Mh12332) 在此基础上重新设计了 **GPT-6.3 Astra**。她的双瞳、星环、腰翼和流墨之尾收录在[《星轨与流墨》在线设定集](https://mh12332.github.io/astra-dragon/)中，也可在 [Astra 独立仓库](https://github.com/Mh12332/astra-dragon)查看原画。
+
 - 换用 11.5 秒、1080p、60 fps 的完整片头，保留「Bring me the impossible.」。重绘展翼升空镜头，调整压翼起飞、头肩衔接、手部和口型，更新外观中心预览封面。
 - 英文配音、背景音乐和音效分为三条音轨，音量可单独调节。按视频进度校准播放位置，切换窗口后回来时重新同步。
 - 按窗口比例完整显示电影画面，保留字幕和伸手动作。片尾星芒在原位淡出，取消向左下角收束的动作，备用立绘也同步调整。
