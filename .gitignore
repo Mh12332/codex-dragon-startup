@@ -4,3 +4,8 @@
 *.user
 *.suo
 *.log
+
+/client-theme/rayneo/node_modules/
+/client-theme/rayneo/node.exe
+/client-theme/CodexDragon.exe~RF*.TMP
+/Astra63-Film/

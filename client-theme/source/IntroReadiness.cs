@@ -39,7 +39,11 @@ sealed class IntroReadiness : IDisposable
         {
             // Match the visible, enabled composer by its role and label. No content or input is read.
             var root = AutomationElement.FromHandle(owner);
-            found = root.FindFirst(TreeScope.Descendants, composer) != null;
+            var input = root.FindFirst(TreeScope.Descendants, composer);
+            if (input != null) {
+                var box = input.Current.BoundingRectangle;
+                found = !box.IsEmpty && box.Width>0 && box.Height>0;
+            }
         }
         catch (ElementNotAvailableException) { }
         catch (InvalidOperationException) { }

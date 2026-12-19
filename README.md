@@ -2,13 +2,21 @@
 
 给 Windows 商店版 Codex 加上龙娘启动片头和聊天壁纸。内置《Astra · 星轨》动态壁纸，可与侧栏共享全景，正文中央的壁纸自动淡化。也可以单独调整客户端配色、片头、声音和顶栏光效。
 
-**v2.2.0** · [下载 Windows 运行包（含动态壁纸）](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.2.0/CodexDragon-Windows.zip) · [单独下载星轨 MP4](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.2.0/Astra.mp4) · [更新日志](./CHANGELOG.md)
+**v2.3.1** · [下载 Windows 运行包](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/CodexDragon-Windows.zip) · [单独下载星轨 MP4](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.3.1/Astra.mp4) · [更新日志](./CHANGELOG.md) · [雷鸟眼镜连接指南](#雷鸟眼镜连接指南)
+
+这次更新带来 Astra 6.3 电影片头《The Impossible》、可独立运行的侧栏星轨观测仪和可选的雷鸟 iO 眼镜联动。只使用外观功能时，直接解压运行即可。
 
 An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 and 11. Customize the animated intro, wallpaper, sidebar and title bar. Extract the Windows ZIP and run CodexDragon.exe. The settings interface is in Chinese.
 
 本项目由社区制作，与 OpenAI 无隶属关系。
 
 ## 效果预览
+
+### Astra 6.3 · The Impossible
+
+[![Astra 展翼升空，点击查看电影片头画面](./client-theme/source/AstraFlight.jpg)](./client-theme/assets/intro-plate.mp4)
+
+仓库中的 MP4 仅含画面。要听英文配音、音乐和音效，请在「片头与声音」选择电影版和「全部」，再点击「预览片头」。
 
 ### Astra · 星轨
 
@@ -47,17 +55,46 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 ## 安装与启动
 
-1. 解压 Windows 运行包，将 `CodexDragon.exe` 和 `assets` 放在同一目录。下载源码 ZIP 时，进入 `client-theme`。
+1. 下载并完整解压 **CodexDragon-Windows.zip**，保持 `CodexDragon.exe`、`assets` 和 `rayneo` 在同一目录。GitHub 自动生成的 Source code 压缩包不含眼镜联动运行时。
 2. 双击 `CodexDragon.exe` 启动或唤回 Codex。以后也可双击龙娘托盘图标。官方图标保留原来的启动方式。
-3. 右键系统通知区域的 **Codex 龙娘 → 外观设置**。在「启动方式」中选择「创建桌面启动入口」，可分别用「Codex · 龙娘版」启动客户端、用「龙娘外观中心」更改外观。修改后点击「保存并应用」。
+3. 右键系统通知区域的 **Codex 龙娘 → 外观设置**。在「启动设置」中选择「创建桌面启动入口」，可分别用「Codex · 龙娘版」启动客户端、用「龙娘外观中心」更改外观。修改后点击「保存并应用」。
 4. 已建立的壁纸连接会自动应用新设置。通过官方入口打开的工作区可以播放片头和显示顶栏光效。如需聊天壁纸，请先保存工作，从 Codex 自己的托盘完全退出，再双击龙娘程序启动一次。
 
 要求 Windows 10/11、Windows 商店版 Codex、系统 .NET Framework 4.x 与 WPF 媒体组件。壁纸通过 C# 管理只属于本次启动进程的私有管道，脚本内嵌于 EXE，通过商店包信息定位客户端。使用安装包无需 Python、Node.js 或 FFmpeg。壁纸依赖客户端页面布局；未匹配时可继续使用原生界面。连接结果在托盘和设置页显示。
 
-### 启动与主题
+### 启动设置
+
+首次替换旧版本时，请保存工作，完全退出旧版龙娘工具和客户端（包括托盘），再双击 `CodexDragon.exe`。旧进程无法在运行期间补上商店身份。
+
+- **启动或唤回客户端** 优先使用现有窗口。启用聊天壁纸或星轨时，工具通过当前用户的商店执行别名启动客户端，启动前核对程序路径、包系列、应用 ID 及壁纸连接。别名不可用时自动改走官方入口，暂不启用页面壁纸。
+- **从官方入口启动** 本次直接激活商店应用，不更改已保存的偏好。也可使用命令行参数 `--native`。
+- 通过托盘右键菜单调整 Windows 登录时是否驻留、预览片头或打开雷鸟眼镜联动面板。开启眼镜联动后，设备可能显示任务进度和最终答复的开头约 40 字。连接前请核对配对指纹。
+
+## 雷鸟眼镜连接指南
+
+这是可选功能，适用于 **RayNeo iO**。电脑把进度卡发给手机上的 RayneoGenUI，手机再通过雷鸟 AI 把卡片显示在眼镜上。
+
+| 设备 | 需要准备什么 |
+| --- | --- |
+| Windows x64 电脑 | 使用上面的运行包，已含 OpenRayneo 本地网关、Node.js 和依赖。无需另开网关、安装 Python 或配置模型密钥。 |
+| 手机 | 安装官方 **雷鸟 AI**，连接 iO 眼镜，在 **雷鸟 AI App 内** 搜索并下载 **RayneoGenUI**。打开 RayneoGenUI 进入首页。手机端应用不随电脑运行包分发。 |
+| 眼镜与网络 | 先确认雷鸟 AI 显示眼镜已连接。手机和电脑接入同一可信局域网，允许设备互访。 |
+
+**扫码和使用**
+
+1. 右键 Windows 通知区域的龙娘图标，选择 **雷鸟眼镜 → 开启眼镜联动**。已开启时选 **连接与扫码…**。
+2. 电脑显示「等待扫码」后，在手机 **RayneoGenUI** 首页点 **扫码连接**，允许相机访问，扫描电脑上的二维码。核对显示的局域网地址和证书指纹，一致后再确认。请勿公开二维码、密钥或配对截图。
+3. 电脑显示「已连接」后配对窗口会收起。让 Codex 执行一项普通任务，观察镜端进度和结果卡。空闲时会显示时间，可转动旋钮查看卡片。
+4. 在托盘选择 **暂停推送** 可保留连接，选择 **恢复推送** 继续。关闭窗口只会收起面板。要停止联动并取消下次自动开启，选择 **关闭眼镜联动**。
+
+**隐私提示**　开启并连接后，网关在本机读取近期 Codex 会话事件。眼镜可能显示多个会话的任务状态，以及最终答复开头约 40 字。敏感词过滤不能覆盖所有隐私内容，处理机密任务前请暂停推送。
+
+**连不上时**　打开「连接与扫码…」查看状态。网关重启后需重新扫码。若显示「外部网关」，请使用那个网关的配对码。若显示「协议不兼容」，请核对手机端 rApp 版本。检查访客网络隔离、VPN 和防火墙是否影响手机到电脑的 TCP 7443 连接。控制端口 8769 仅供本机使用。详见[联动排查手册](https://github.com/Mh12332/codex-dragon-startup/blob/v2.3.1/client-theme/rayneo/README.md)。
+
+## 启动与主题
 
 - 双击「Codex · 龙娘版」会优先激活已有工作区。聊天壁纸、独立壁纸或紫瞳插画需要增强启动，其他情况走商店入口。可以强制原生启动，此时页面壁纸暂停。启动工具不会强制关闭现有客户端。
-- 增强启动仅为本次启动的客户端主窗口补充缺失的任务栏关联，不修改商店程序、注册表或已有的窗口标识。可在「启动方式」关闭。遇到白纸图标时可在「诊断与维护」手动修复。
+- 增强启动仅为本次启动的客户端主窗口补充缺失的任务栏关联，不修改商店程序、注册表或已有的窗口标识。可在「启动设置」关闭。遇到白纸图标时可在「诊断与维护」手动修复。
 - 「主题总览」可导出 .dragon 文件。文件包含当前选择的壁纸图片与龙娘设置。客户端配色保存在 Codex 内，不随主题导出。选择「恢复原生外观」可关闭片头和装饰，已写入 Codex 的配色会保留。
 - 聊天壁纸的可见度控制边缘强度。阅读保护降低中央区域的壁纸强度，例如可见度 50%、保护 68% 时，正文中心的有效可见度约为 16%。深浅色开关控制外观中心与预览，不改变客户端主题。
 - 命令行无参数和 `--launch` 都会启动或唤回工作区。`--settings` 打开外观中心，`--tray` 仅驻留托盘，`--shortcuts` 创建两个桌面快捷方式。移动运行目录后需要重新创建入口。
@@ -65,17 +102,19 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 ### 片头与窗口
 
-- **完整片头** 包含本地 1440p 动画、英文标题和紫瞳推进。默认约 3 秒后允许退场，可调至 2.8–9 秒。最多等待输入区约 12 秒，再用 2.15 秒收尾。点击片头或按 Esc 可提前结束。切换到其他窗口时动画和声音暂停，12 秒内返回可续播。诊断页会显示实际播放时长和暂停次数。
+- **完整片头** 为 Astra 6.3《The Impossible》，时长 11.5 秒，1920 × 1080，60 帧每秒，带英文配音、音乐和音效。点击片头或按 Esc 可提前结束。切换到其他窗口时动画和声音暂停，12 秒内返回可续播。诊断页会显示实际播放时长和暂停次数。
 - **日常短片头** 用约 1.15 秒的紫瞳近景轻推和淡出进入工作区，**静态淡出** 约 0.85 秒。两档均安静播放。关闭 Windows 窗口动画时自动采用静态档。
-- 默认每次按选定模式播放。「片头与声音」中可开启「短时间内再启动时缩短片头」，间隔从上次完整片头正常结束时计算。跳过、预览和短片头不重置计时。旧版默认的 10 分钟规则会关闭，原来自定义的其他非零间隔保留。
+- 仅在客户端启动时自动播放片头。从龙娘托盘、官方托盘或任务栏恢复已运行的客户端不会重播。播放期间最小化或隐藏工作区会结束片头，普通切窗仍可续播。「片头与声音」中可开启「短时间内再启动时缩短片头」，间隔从上次完整片头正常结束时计算。跳过、预览和短片头不重置计时。旧版默认的 10 分钟规则会关闭，原来自定义的其他非零间隔保留。
 - 龙娘启动会等待工作区最多 90 秒。托盘也会跟随官方入口新开的工作区，在窗口出现后等待前台焦点最多 45 秒。普通切窗和任务栏还原不会触发新片头。视频文件缺失或解码失败时，保留立绘、文字、镜头动画及所选声音。
 - 完整片头有「全部」「音乐与音效」「静音」三档。可在设置内预览，或在已打开的工作区右键托盘选择「预览片头」。
-- **侧栏外观** 可选择原生、紫瞳插画、沿用聊天壁纸或独立壁纸。紫瞳插画固定在列表背后，可调整可见度及特写比例，不依赖聊天壁纸开关。顶栏晶体淡光单独控制。
+- **侧栏外观** 可选择原生、紫瞳插画、全景共享、独立壁纸或星轨观测仪。紫瞳插画固定在列表背后，可调整可见度及特写比例，不依赖聊天壁纸开关。顶栏晶体淡光单独控制。
 - **随 Windows 登录启动** 在托盘中设置，只启动后台工具。新版运行时会为指向同一程序的旧版无参数登录项加上 `--tray`。
 
 ### 聊天壁纸
 
 右键托盘图标打开 **外观设置 → 聊天壁纸**，启用后点击 **星轨 · 动态壁纸 → 保存并应用**。如需贯穿侧栏，在「侧边栏」中选择「全景共享」。外观中心显示静态封面，在已连接的聊天区可以看到动画。
+
+在 **侧边栏 → 固定侧栏 → 星轨观测仪** 中可以单独启用 16 秒循环星盘。与《Astra · 星轨》一起使用时跟随视频进度，关闭聊天壁纸后仍可独立播放。拖动原生分隔条时画面会重新构图。窗口隐藏时停止绘制，开启系统减少动态效果时显示静态星盘。
 
 默认关闭。支持 PNG、JPEG 和带内嵌 JPEG 封面的 H.264 MP4。文件最大 12 MiB，静态图片最多 5000 万像素。选择视频后默认关闭模糊。聊天区静音循环播放，窗口隐藏时暂停，全景共享时侧栏复用聊天区解码帧。外观中心预览、系统减少动态效果模式及视频播放失败时使用封面。独立侧栏仍可选择 PNG 或 JPEG。
 
@@ -89,13 +128,14 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 ### 从源码构建
 
-在项目根目录用 PowerShell 执行：
+仅编译程序可直接执行 `.\client-theme\build.ps1`。制作含眼镜联动的运行包时，请先安装 npm，并把 [Node.js v24.24.0 Windows x64 官方 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) 解压到 `client-theme/bin`，保留版本目录和其中的 LICENSE。在项目根目录执行
 
 ```powershell
+npm ci --prefix .\client-theme\rayneo --ignore-scripts
 .\client-theme\build.ps1 -Package
 ```
 
-脚本使用系统 .NET Framework C# 编译器、WPF 与 WinForms，嵌入 `source/chat-wallpaper.js`，生成 `client-theme/CodexDragon.exe` 和 `client-theme/bin/CodexDragon-Windows.zip`。运行包包含八项媒体素材。运行 `CodexDragon.exe --check-assets` 可检查嵌入的壁纸脚本、静帧图、星轨视频封面和片头媒体文件头，成功时返回 0。
+脚本使用系统 .NET Framework C# 编译器、WPF 与 WinForms，嵌入 `source/chat-wallpaper.js`，生成 `client-theme/CodexDragon.exe` 和 `client-theme/bin/CodexDragon-Windows.zip`。运行包包含七项媒体素材。运行 `CodexDragon.exe --check-assets` 可检查嵌入的壁纸脚本、静帧图、星轨视频封面和片头媒体文件头，成功时返回 0。
 
 可用 `-Test` 运行启动逻辑与配色文件回归测试。`-VisualTests` 还会测试托盘入口、配色编辑与撤销、主题导入导出、深浅色外观中心、镜头覆盖范围和五种片头播放情形。单独运行测试不替换工作目录下的程序。
 
@@ -103,10 +143,12 @@ An unofficial theme tool for the Microsoft Store edition of Codex on Windows 10 
 
 ## 素材与致谢
 
+- 眼镜联动基于 [Tobi1chi/OpenRayneo](https://github.com/Tobi1chi/OpenRayneo/tree/25b5150)。其网关及协议沿用 Apache-2.0，见 `rayneo/LICENSE`。运行包附带的 Node.js 和 npm 依赖各自遵循原许可证，见 `rayneo/NODE-LICENSE.txt` 及各依赖目录。
+
 - 私有管道句柄传递参考历史 Python 原型中注明的 [Sunroom transport](https://github.com/sunmy0619/codex-sunroom-theme/blob/main/transport.py)。
 
 - 角色设定参考：ZipZipPipe 发布于哔哩哔哩的[角色三视图](https://www.bilibili.com/opus/1238613841710940181)。
 - OpenAI Blossom 品牌图形参考：[OpenAI Brand](https://openai.com/brand/)。
 - Codex 和 ChatGPT 名称及相关商标属于其各自权利人。本项目为非官方爱好者美化项目。
 
-本仓库的程序源代码（`.cs`、`.js`、`.mjs` 和 `龙娘启动预览.html`）及预编译程序 `CodexDragon.exe` 以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。MIT 许可证不涵盖图标、插画、PNG 图片、MP4 视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。
+除另行标注的第三方组件外，本仓库的程序源代码（`.cs`、`.js`、`.mjs` 和 `龙娘启动预览.html`）及预编译程序 `CodexDragon.exe` 以 MIT 许可证开源，见 [`LICENSE`](./LICENSE)。MIT 许可证不涵盖图标、插画、PNG 图片、MP4 视频及其他媒体素材；角色设定与品牌图形仍归相应权利人，使用或再分发素材前请先确认授权。

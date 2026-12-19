@@ -5,7 +5,7 @@ using System.Text;
 
 static class ShellIdentity
 {
-    internal const string Id = "OpenAI.Codex_2p2nqsd0c76g0!App";
+    internal const string Id = ClientEntry.MainId;
     internal static bool IsClient(string path)
     {
         return path.IndexOf(@"\WindowsApps\OpenAI.Codex_", StringComparison.OrdinalIgnoreCase) >= 0 &&
@@ -46,20 +46,20 @@ static class ShellIdentity
                 if(!IsClient(path))return "未识别客户端";
                 var app=new StringBuilder(512);int length=app.Capacity;
                 int result=GetApplicationUserModelId(process.Handle,ref length,app);
-                if(result==0) return "原生应用身份 · "+app;
+                if(result==0) return "商店身份正常";
                 if(result!=15703)return "身份查询失败 "+result;
             }
             Guid guid=typeof(Store).GUID;
             Marshal.ThrowExceptionForHR(SHGetPropertyStoreForWindow(hwnd,ref guid,out store));
             var key=new Key{guid=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),pid=5};
             var current=Read(store,ref key);
-            if(current==Id)return "窗口已关联官方应用";
+            if(current==Id)return "仅图标已关联，需完全重启客户端";
             if(current!="")return "保留窗口已有标识 "+current;
             if(!repair)return "窗口未关联";
             var value=new Variant{type=31,ptr=Marshal.StringToCoTaskMemUni(Id)};
             try { store.Set(ref key,ref value); store.Commit(); }
             finally { PropVariantClear(ref value); }
-            return Read(store,ref key)==Id ? "窗口已关联官方应用" : "关联未生效";
+            return Read(store,ref key)==Id ? "已关联图标，需完全重启客户端" : "关联未生效";
         } catch(Exception e) { return "窗口关联失败 · "+e.Message; }
         finally { if(store!=null)Marshal.ReleaseComObject(store); }
     }

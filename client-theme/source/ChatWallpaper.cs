@@ -168,6 +168,7 @@ sealed class ChatWallpaper
         public int Reading { get; set; }
         public int ReadWidth { get; set; }
         public int Edge { get; set; }
+        public int OrbitOpacity { get; set; }
         public int ArtOpacity { get; set; }
         public int ArtScale { get; set; }
         public int Frost { get; set; }
@@ -193,13 +194,13 @@ sealed class ChatWallpaper
         public string IntroMode { get; set; }
         public string AudioMode { get; set; }
         public bool? TopLight { get; set; }
-        public bool NeedsSession { get { return !NativeLaunch && (SidebarMode=="art" || (Enabled && Strength>0) || (SidebarMode == "independent" && Sidebar.Enabled && Sidebar.Strength>0)); } }
+        public bool NeedsSession { get { return !NativeLaunch && (SidebarMode=="orbit" || SidebarMode=="art" || (Enabled && Strength>0) || (SidebarMode == "independent" && Sidebar.Enabled && Sidebar.Strength>0)); } }
         public string SidebarMode { get; set; }
         public PictureOptions Sidebar { get; set; }
 
         public Options()
         {
-            ArtOpacity=52; ArtScale=200;
+            OrbitOpacity=62; ArtOpacity=52; ArtScale=200;
             Reading=68; ReadWidth=58; Edge=115; Light=62; Frost=86;
             Music=34; Voice=100; Effects=31; RepeatMinutes=10; HoldMs=3000;
             RepairIcon=true; Glint=true;
@@ -231,8 +232,8 @@ sealed class ChatWallpaper
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
             var mode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 175 };
-            mode.Items.AddRange(new object[] { "原生侧栏", "同图铺满侧栏", "侧栏单独设置", "紫瞳插画" });
-            mode.SelectedIndex = value.SidebarMode == "shared" ? 1 : value.SidebarMode == "independent" ? 2 : value.SidebarMode == "art" ? 3 : 0;
+            mode.Items.AddRange(new object[] { "原生侧栏", "同图铺满侧栏", "侧栏单独设置", "紫瞳插画", "星轨观测仪" });
+            mode.SelectedIndex = value.SidebarMode == "shared" ? 1 : value.SidebarMode == "independent" ? 2 : value.SidebarMode == "art" ? 3 : value.SidebarMode == "orbit" ? 4 : 0;
             var banner = new Panel { Height = 90, Dock = DockStyle.Top, Margin = new Padding(0,0,0,10), BackColor = Color.FromArgb(44,39,71) };
             var bannerTitle = new Label { Text = "龙娘外观", AutoSize = true, BackColor = Color.Transparent, ForeColor = Color.White, Font = new Font(Font.FontFamily, 19, FontStyle.Bold), Location = new Point(20,24) };
             banner.Controls.Add(bannerTitle);
@@ -336,7 +337,7 @@ sealed class ChatWallpaper
                 value.IntroMode = new[] { "full", "short", "still", "off" }[intro.SelectedIndex];
                 value.AudioMode = new[] { "all", "music", "mute" }[audio.SelectedIndex];
                 value.TopLight = light.Checked;
-                value.SidebarMode = mode.SelectedIndex == 1 ? "shared" : mode.SelectedIndex == 2 ? "independent" : mode.SelectedIndex == 3 ? "art" : "off";
+                value.SidebarMode = mode.SelectedIndex == 1 ? "shared" : mode.SelectedIndex == 2 ? "independent" : mode.SelectedIndex == 3 ? "art" : mode.SelectedIndex == 4 ? "orbit" : "off";
                 DialogResult = DialogResult.OK;
             };
         }

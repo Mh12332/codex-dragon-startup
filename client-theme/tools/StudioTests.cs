@@ -9,6 +9,10 @@ using System.Collections.Generic;
 using System.Linq;
 
 class StudioTests {
+    static bool RemovedEntry(string label){
+        return !string.IsNullOrEmpty(label) && (label.Contains("Skydive") || label.Contains("客户端更新") ||
+            label.Contains("下载与更新") || label.Contains("启动与更新"));
+    }
     static IEnumerable<T> Find<T>(DependencyObject el) where T:DependencyObject {
         if(el is T) yield return (T)el;
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(el);++i)
@@ -71,11 +75,18 @@ class StudioTests {
                 if(BitmapFrame.Create(cover).PixelWidth<1)throw new Exception("Movie preview");
             Console.WriteLine("PASS MP4 import/export and embedded cover");
         }
+        value.OrbitOpacity=47;
+        ThemeFile.Write(export,new ChatWallpaper.Options{IntroMode="full",AudioMode="all",SidebarMode="orbit",OrbitOpacity=47,Enabled=false});
+        var orbit=ThemeFile.Read(export,store);
+        if(!orbit.NeedsSession||orbit.SidebarMode!="orbit"||orbit.OrbitOpacity!=47)
+            throw new Exception("orbit without chat / roundtrip");
+        Console.WriteLine("PASS orbit without chat and theme roundtrip");
         value.SidebarMode="art";value.Strength=63;value.Edge=95;value.Reading=49;value.ReadWidth=57;
         value.Enabled=false;if(!value.NeedsSession)throw new Exception("art without chat");
         value.Enabled=true;
         File.WriteAllText(Path.Combine(folder,"chat-wallpaper-layout.json"),"{\"SharedWidth\":1302,\"SharedHeight\":793,\"SideWidth\":297}");
         foreach(bool dark in new[]{false,true}){
+            value.SidebarMode=dark?"orbit":"art";
             value.DarkStudio=dark;
             var sample=Path.Combine(folder,"sample.toml");
             File.WriteAllText(sample,"[desktop]\nappearanceTheme = \""+(dark?"dark":"light")+"\"\n[desktop.appearanceLightChromeTheme]\nsurface = \"#ECE2FF\"\nink = \"#334B6F\"\n[desktop.appearanceDarkChromeTheme]\nsurface = \"#100B16\"\nink = \"#DBE7FF\"\n");
@@ -85,6 +96,16 @@ class StudioTests {
                 var el=(FrameworkElement)dialog.Content;
                 var size=new Size(1165,712);
                 el.Measure(size);el.Arrange(new Rect(size));el.UpdateLayout();
+                if(Find<TextBlock>(el).Any(t=>RemovedEntry(t.Text)) ||
+                   Find<Button>(el).Any(b=>RemovedEntry(AutomationProperties.GetName(b)) || RemovedEntry(b.Content as string)))
+                    throw new Exception("Unexpected launcher control on page "+i);
+                if(i==0 || i==5){
+                    bool launched=false;
+                    dialog.LaunchWorkspace=()=>launched=true;
+                    Find<Button>(el).Single(b=>new[]{"启动客户端","返回客户端"}.Contains(AutomationProperties.GetName(b)))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if(!launched)throw new Exception("Workspace launch on page "+i);
+                }
                 if(i==1&&File.Exists(movie)){
                     var preset=Find<Button>(el).First(b=>"星轨 · 动态壁纸".Equals(b.Content));
                     preset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -97,15 +118,23 @@ class StudioTests {
                 bmp.Render(el);
                 var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
                 using(var f=File.Create(Path.Combine(folder,(dark?"dark":"light")+i+".png")))enc.Save(f);
-                if(i==7 || i==1){
+                if(i==7 || i==1 || i==0 || i==5 || i==4){
                     size=new Size(858,512);el.Measure(size);el.Arrange(new Rect(size));el.UpdateLayout();
                     bmp=new RenderTargetBitmap(858,512,96,96,PixelFormats.Pbgra32);bmp.Render(el);
                     enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
                     using(var f=File.Create(Path.Combine(folder,(dark?"dark":"light")+i+"-compact.png")))enc.Save(f);
                 }
             }
-            using(var menu=new DragonMenu(()=>{},i=>dialog.Build(i),()=>{},()=>{},()=>{})){
+            int actions=0;
+            using(var menu=new DragonMenu(()=>actions|=1,i=>dialog.Build(i),()=>{},()=>{},()=>{})){
+                menu.LaunchNative=()=>actions|=2;
                 menu.UpdateState(dark,true,"full");
+                var items=menu.Items.Cast<System.Windows.Forms.ToolStripItem>();
+                if(items.Any(item=>RemovedEntry(item.Text)))throw new Exception("Unexpected tray entry");
+                items.Single(item=>item.Text=="启动或唤回客户端").PerformClick();
+                items.Single(item=>item.Text=="从官方入口启动").PerformClick();
+                if(actions!=3)throw new Exception("tray routing");
+                Console.WriteLine("PASS simplified studio and tray, workspace and native callbacks");
                 menu.PerformLayout();
                 menu.Size=menu.GetPreferredSize(System.Drawing.Size.Empty);
                 using(var bmp=new System.Drawing.Bitmap(menu.Width,menu.Height)){

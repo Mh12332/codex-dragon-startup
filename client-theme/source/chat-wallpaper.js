@@ -88,6 +88,7 @@
             background-color: transparent !important;
             background-image: none !important;
         }
+        .dragon-wallpaper-layer, .dragon-wallpaper-layer * { pointer-events: none !important; }
         .dragon-wallpaper-layer {
             position: absolute; inset: 0; z-index: -1;
             overflow: hidden; pointer-events: none;
@@ -200,8 +201,8 @@
             };
             video.preload = "none";
             video.src = data.movie;
-            chat.art.append(video);
         }
+        if (player.parentNode !== chat.art) chat.art.append(player);
         Object.assign(player.style, {
             width: crop.width * units + "px", height: crop.height * units + "px",
             left: (crop.x - rect.left) * units + bleed + "px",
@@ -225,7 +226,8 @@
         node.removeAttribute(attribute);
         if(attribute === attributes.scrolled) node.style.removeProperty("--dragon-thread-offset");
     }
-    function clearMarks() {
+    function clearMarks(waitingFor = new Set()) {
+        stopOrbit();
         releaseMovie();
         chat.frame.remove();
         sidebar.frame.remove();
@@ -235,8 +237,7 @@
         styled.clear();
         host = null;
         measured = null;
-        resize.disconnect();
-        observedSize.clear();
+        observeSizes(waitingFor);
     }
 
     function reconcile(next) {
@@ -257,15 +258,20 @@
             clearMarks();
             return { applied: false };
         }
-        const threads = [...document.querySelectorAll(transcript)].filter(node =>
+        const transcripts = [...document.querySelectorAll(transcript)];
+        const composers = [...document.querySelectorAll(composer)];
+        const threads = transcripts.filter(node =>
             visible(node) && !node.closest(protectedArea) && findHost(node));
-        const boxes = [...document.querySelectorAll(composer)].filter(node =>
+        const boxes = composers.filter(node =>
             visible(node) && !node.closest(protectedArea) &&
             node.querySelector('[contenteditable=true], textarea') && findHost(node));
         const targets = [...new Set([...threads, ...boxes].map(findHost))];
         const candidate = targets.length === 1 ? targets[0] : null;
         if (!candidate || candidate.clientWidth < 240 || candidate.clientHeight < 280) {
-            clearMarks();
+            // A cold workspace can already contain the thread at zero width.
+            // Keep watching its size even when there is nothing to paint yet.
+            const pending = [...transcripts,...composers].filter(node => !node.closest(protectedArea));
+            clearMarks(new Set([...pending,...pending.map(findHost)].filter(Boolean)));
             return { applied: false };
         }
 
@@ -291,7 +297,7 @@
         const navs = [...document.querySelectorAll(`${explicitFlyout}, ${sidebarNavigation}`)];
         const flyout = findFlyout(navs, sideBounds, chatBounds);
         const shared = current.mode === "shared" && current.chat.enabled && !!(side || flyout);
-        const sidePicture = shared ? current.chat : (current.mode === "independent" || current.mode === "art") ? current.sidebar : null;
+        const sidePicture = shared ? current.chat : (current.mode === "independent" || current.mode === "orbit" || current.mode === "art") ? current.sidebar : null;
         const sideCandidate = sidePicture?.enabled && !(current.mode === "art" && flyout && sideBounds?.width < 148) ? side : null;
         const floatingCandidate = flyout;
 
@@ -341,11 +347,14 @@
             }
             for (const box of boxes) if (findHost(box) === candidate) clearPath(box.parentElement);
         }
+        // Keep the native absolute resizer outside the wallpaper stacking context.
+        // The first flex child clips the navigation; its sibling owns the drag zone.
+        const surface = sideCandidate?.querySelector(":scope > .flex.flex-1.overflow-hidden") || sideCandidate;
         if (sideCandidate) {
-            mark(attributes.sidebar, sideCandidate);
+            mark(attributes.sidebar, surface);
             if (shared) mark(attributes.shared, sideCandidate);
-            if (sideCandidate.hasAttribute(attributes.positioned) || getComputedStyle(sideCandidate).position === "static") {
-                mark(attributes.positioned, sideCandidate);
+            if (surface.hasAttribute(attributes.positioned) || getComputedStyle(surface).position === "static") {
+                mark(attributes.positioned, surface);
             }
             for (const node of sideCandidate.querySelectorAll(dockParts)) {
                 if (node.closest(`${explicitFlyout}, ${protectedArea}, [role="tooltip"], [role="listbox"]`) ||
@@ -360,7 +369,8 @@
         reconcile(next);
         if (!style.isConnected) document.head.append(style);
         mount(chat, current.chat.enabled ? candidate : null);
-        mount(sidebar, sideCandidate);
+        mount(sidebar, surface);
+        if (!surface || current.mode !== "orbit") stopOrbit();
         if (!shared || !sideCandidate) clearStrip();
         host = candidate;
         observeSizes(new Set([candidate, side, ...navs].filter(Boolean)));
@@ -373,8 +383,9 @@
         const height = Math.max(chatRect.bottom, sideRect?.bottom ?? chatRect.bottom) - top;
         const menuEdge = findMenuEdge(candidate, chatRect, sideRect);
         const chatJoinRect = mountTopJoin(chatJoin, chat.frame.isConnected ? chatRect : null, menuEdge, sideCandidate && chat.frame);
-        const sideJoinRect = mountTopJoin(sideJoin, current.mode !== "art" && sidebar.frame.isConnected ? sideRect : null, menuEdge);
+        const sideJoinRect = mountTopJoin(sideJoin, current.mode !== "art" && current.mode !== "orbit" && sidebar.frame.isConnected ? sideRect : null, menuEdge);
         measured = {
+            ChatPainted: chat.frame.isConnected && !!style.sheet && !!chatRect.width,
             SidebarPainted: sidebar.frame.isConnected && !!style.sheet && !!sideRect?.width,
             ChatWidth: Math.round(chatRect.width), ChatHeight: Math.round(chatRect.height),
             SideWidth: Math.round(sideRect?.width ?? 0), SideHeight: Math.round(sideRect?.height ?? 0),
@@ -402,7 +413,9 @@
                 paint(chat, current.chat, chatRect, crop, fade);
                 if (chatJoinRect) paint(chatJoin, current.chat, chatJoinRect, crop, fade);
             }
-            if (sidebar.frame.isConnected && current.mode === "art") {
+            if (sidebar.frame.isConnected && current.mode === "orbit") {
+                paintOrbit(sidePicture);
+            } else if (sidebar.frame.isConnected && current.mode === "art") {
                 paintIris(sidebar, sidePicture, sideRect);
             } else if (sidebar.frame.isConnected) {
                 const crop = compose(sidePicture, sideRect);
@@ -555,6 +568,220 @@
     }
 
     // Anchor the iris behind the dock, never over buttons or scrolling content.
+    let orbit, orbitTimer;
+    function stopOrbit() {
+        clearTimeout(orbitTimer);
+        orbitTimer = 0;
+        orbit?.remove();
+        orbit = null;
+    }
+    function paintOrbit(picture) {
+        const art = sidebar.art;
+        if (!orbit) {
+            orbit = document.createElement("canvas");
+            orbit.style.cssText = "display:block;width:100%;height:100%";
+            art.append(orbit);
+            sidebar.data = sidebar.mask = sidebar.gradient = null;
+            art.style.cssText = "inset:0";
+            sidebar.wash.style.backgroundImage = "none";
+        }
+        art.style.opacity = picture.strength / 100;
+        const density = Math.min(devicePixelRatio, 1.5);
+        const w = Math.max(1, Math.round(sidebar.frame.clientWidth * density));
+        const h = Math.max(1, Math.round(sidebar.frame.clientHeight * density));
+        if (orbit.width !== w || orbit.height !== h || motion.matches !== orbit.frozen || (!orbitTimer && !motion.matches)) {
+            orbit.frozen = motion.matches; orbit.width = w;
+            orbit.height = h;
+            tickOrbit();
+        }
+    }
+    document.addEventListener("visibilitychange", () => { if (orbit) tickOrbit(); });
+    function tickOrbit() {
+        clearTimeout(orbitTimer);
+        orbitTimer = 0;
+        if (!orbit?.isConnected || document.hidden) return;
+        const time = player?.readyState >= 2 && Math.abs(player.duration - 16) < .1
+            ? player.currentTime : performance.now() / 1000;
+        drawOrbit(orbit.getContext("2d"), motion.matches ? 5.5 : time % 16);
+        if (!motion.matches) orbitTimer = setTimeout(tickOrbit, 1000 / 24);
+    }
+    function drawOrbit(c, t) {
+        const tau = Math.PI * 2, u = tau * t / 16, {sin, cos} = Math;
+        const smooth = (a,b) => {
+            const x = Math.max(0, Math.min(1,(t-a)/(b-a)));
+            return x*x*(3-2*x);
+        };
+        const bloom = smooth(3.8,4.96)-smooth(7.78,8.95);
+        const awake = 1-smooth(9.83,10.88)+smooth(12.85,13.95);
+        const scale = Math.min(c.canvas.width/300,c.canvas.height/690);
+        const w = c.canvas.width/scale, h = c.canvas.height/scale;
+        const gold="#ffcd84", ice="#88cafa", violet="#c79aff";
+        const cy = Math.min(151,h*.19), cx = w/2;
+        c.setTransform(scale,0,0,scale,0,0);
+        c.globalAlpha=1;
+        c.fillStyle="#0b1020"; c.fillRect(0,0,w,h);
+        function glow(x,y,r,color,alpha) {
+            const g=c.createRadialGradient(x,y,0,x,y,r);
+            g.addColorStop(0,color); g.addColorStop(1,color+"00");
+            c.fillStyle=g; c.globalAlpha=alpha; c.fillRect(x-r,y-r,r*2,r*2);
+        }
+        function dot(x,y,r,color,a) {
+            c.beginPath(); c.arc(x,y,r,0,tau);
+            c.globalAlpha=a; c.fillStyle=color; c.fill();
+        }
+        function stroke(color,a,width=1) {
+            c.globalAlpha=a; c.lineWidth=width; c.strokeStyle=color; c.stroke();
+        }
+        function star(x,y,r,a) {
+            glow(x,y,r*2,gold,a*.38);
+            c.beginPath();
+            for(let j=0;j<16;j++){
+                const q=j*tau/16, d=r*(j%2?.19:j%4?.64:1);
+                c.lineTo(x+d*cos(q),y+d*sin(q)*1.17);
+            }
+            c.closePath(); c.fillStyle=gold; c.globalAlpha=a; c.fill();
+            dot(x,y,r*.11,"#fff5e0",a);
+        }
+        glow(cx,cy,196,"#424586",.42);
+        glow(w-16,h-128,254,"#633c82",.42);
+        glow(0,h*.54,193,"#234a77",.28);
+        for(let i=1;i<=124;i++) {
+            const x=w*((i*.618034)%1), y=h*((i*i*.43279)%1);
+            dot(x,y,i%9?.65:1.25,i%3?ice:gold,.36+.24*sin(i+u*2));
+        }
+        // A sparse celestial meridian leaves the middle of the list quiet.
+        for(let i=0;i<3;i++){
+            c.beginPath(); c.ellipse(cx+40,h*.51+i*36,w*.83,h*.15,-.69,0,tau);
+            stroke(i===1?gold:ice,i===1?.13:.23,.75);
+        }
+        const points=[[.14,.38],[.29,.42],[.21,.49],[.41,.54],[.69,.49],[.77,.55],[.86,.52]];
+        c.beginPath();
+        for(const [x,y] of points)c.lineTo(w*x,h*y);
+        stroke(ice,.14+.36*bloom,.75);
+        points.forEach(([x,y],i)=>{
+            const a=.38+bloom*(.4+.22*cos(u*4-i));
+            dot(w*x,h*y,1.6,ice,a);
+            if(i%3===0)star(w*x,h*y,4.6,a);
+        });
+        for(let i=0;i<74;i++){
+            const p=i/74,y=42+(h-84)*p;
+            c.fillStyle=ice; c.globalAlpha=.16+.56*Math.pow((1+cos(u-p*tau))/2,65);
+            if(i%10!==9)c.fillRect(w-6-(i%5?3:8),y,i%5?3:8,1);
+        }
+        // The two orbits unfold with the inspiration cue in Astra.mp4.
+        c.save(); c.translate(cx,cy);
+        const power=.24+.76*awake;
+        glow(0,0,88,violet,.12+.16*bloom);
+        for(let i=0;i<96;i++){
+            const q=i*tau/96+u/4, r=83+6*bloom;
+            if(i%24>=19)continue;
+            const l=i%6===0?8:2.5;
+            c.beginPath(); c.moveTo(r*cos(q),r*sin(q)); c.lineTo((r+l)*cos(q),(r+l)*sin(q));
+            stroke(ice,power*(i%6?.38:.79),1);
+        }
+        for(let i=0;i<4;i++){
+            const q=i*tau/4-u*.5;
+            c.beginPath(); c.arc(0,0,78+5*bloom,q,q+1.28);
+            stroke(ice,.5*power,.85);
+            dot(78*cos(q),78*sin(q),1.6,gold,.8*power);
+        }
+        c.beginPath(); c.arc(0,0,55,0,tau); stroke(gold,.28*power);
+        for(let i=0;i<2;i++){
+            c.save(); c.rotate(i?.36+.32*bloom:-.24+.09*sin(u));
+            const a=power*(i?bloom:1),rx=i?96:125,ry=(i?31:22)+9*bloom;
+            c.beginPath(); c.ellipse(0,0,rx,ry,0,0,tau); stroke(i?ice:gold,a*.87,1.25);
+            for(let j=0;j<2;j++){
+                const q=(i?-2:1)*u+j*Math.PI;
+                const x=rx*cos(q),y=ry*sin(q),color=j?violet:gold;
+                glow(x,y,14,color,.55*a); dot(x,y,j?2.7:3.5,color,a);
+                dot(x,y,1.3,"#fff4df",a);
+            }
+            c.restore();
+        }
+        star(0,0,21+4*sin(2*u)+7*bloom,power);
+        c.restore();
+
+        // All three currents meet at the floating crystal. Use the same
+        // 16-second phase for the caustics, particles and the upper dial.
+        const ex=w*.68+3*sin(u), ey=h-139+6*sin(2*u);
+        const pulse=.5+.5*sin(2*u);
+        const colors=[violet,ice,gold];
+        glow(ex,ey,102,"#8656df",.31+.16*bloom);
+        function wave(x,j,spread=0) {
+            const d=(x-ex)*300/w;
+            const q=Math.tanh(d/66);
+            return ey-66*q+q*((17+6*sin(u+j))*sin(d*.023+u+j*2.1)+spread);
+        }
+        for(let j=0;j<3;j++){
+            const color=colors[j];
+            for(let k=5;k>=0;k--){
+                c.beginPath();
+                for(let n=0;n<=60;n++){
+                    const x=w*n/60;
+                    c.lineTo(x,wave(x,j,k*(j===1?-4:3)));
+                }
+                stroke(color,k ? .16-.024*k : .84,k ? 2.8 : 1.25);
+            }
+            for(let n=0;n<19;n++){
+                const p=(n/19+t/16*(j===1?2:1))%1;
+                const x=w*p, y=wave(x,j)+sin(n*34+j)*sin(n*2.1)*22;
+                const a=(.68+.3*cos(u*3+n))*Math.min(1,p*15,(1-p)*15);
+                dot(x,y,n%4?.92:1.55,color,a);
+                if(n%6===0)glow(x,y,9,color,.42*a);
+            }
+            const x=w*((t/16+j/3)%1),y=wave(x,j);
+            star(x,y,5+2*pulse,Math.min(1,x/18,(w-x)/18));
+        }
+
+        // Project the front faces of a rotating hexagonal bipyramid.
+        c.save(); c.translate(ex,ey);
+        const radius=48+7*bloom, tilt=-.22+.08*sin(u);
+        function orbitArc(start) {
+            c.beginPath(); c.ellipse(0,0,radius,11,tilt,start,start+Math.PI);
+            stroke(gold,.59+.19*bloom,.95);
+        }
+        orbitArc(Math.PI);
+        glow(0,0,48,violet,.46+.21*pulse);
+        c.beginPath(); c.moveTo(0,-46); c.lineTo(28,0);
+        c.lineTo(0,46); c.lineTo(-28,0); c.closePath();
+        stroke(gold,.78,.92);
+        const step=tau/6;
+        for(let j=0;j<6;j++){
+            const q=u+j*step;
+            if(cos(q+step/2)<=0)continue;
+            const light=.5+.5*cos(q+step/2+.94);
+            for(const top of [true,false]){
+                c.beginPath(); c.moveTo(0,top?-34:36);
+                c.lineTo(19*sin(q),4*cos(q)-3);
+                c.lineTo(19*sin(q+step),4*cos(q+step)-3); c.closePath();
+                const tint=c.createLinearGradient(0,top?-34:36,0,0);
+                tint.addColorStop(0,top?"#fff1d5":"#7064bd");
+                tint.addColorStop(1,top?"#9e7aff":"#502b85");
+                c.fillStyle=tint; c.globalAlpha=.68+.31*light; c.fill();
+                c.fillStyle=top?"#fff4de":"#b9aeff";
+                c.globalAlpha=.58*Math.pow(light,4); c.fill();
+                stroke(top?"#fff2cd":"#e0c7ff",.64,.84);
+            }
+        }
+        orbitArc(0);
+        star(0,-2,6+2*pulse+3*bloom,.8+.2*awake);
+        dot(0,-53,1.55,gold,.9); dot(0,53,1.55,gold,.9);
+        c.restore();
+
+        function trail(p) {
+            return [ex+(cx-ex)*p+sin(tau*p*1.5)*(16+5*sin(u)),ey-54-(ey-54-cy)*p];
+        }
+        c.beginPath();
+        for(let i=0;i<=90;i++)c.lineTo(...trail(i/90));
+        stroke(violet,.22,.85);
+        for(let i=0;i<28;i++){
+            const p=(i/28+t/16)%1,[x,y]=trail(p);
+            const a=(.55+.36*sin(i*37+u))*Math.min(1,(1-p)*10,p*25);
+            dot(x+sin(i*47)*13*sin(p*Math.PI),y,i%4?.95:1.8,i%2?violet:gold,a);
+            if(i%7===0)glow(x,y,9,violet,a*.55);
+        }
+    }
+
     function paintIris(layer, picture, rect) {
         const art = layer.art.style;
         const width = rect.width * picture.zoom / 100;
@@ -643,13 +870,26 @@
         if (event.target instanceof HTMLImageElement && host?.contains(event.target)) schedule();
     }, true);
 
+    // Reuse the launcher's existing layout poll. A healthy page needs no
+    // searches, new timers or artwork transfers.
+    function layout() {
+        if (!current || document.hidden || (!current.chat?.enabled && !current.sidebar?.enabled)) return measured;
+        if (!measured || !style.isConnected || !style.sheet || !host?.isConnected ||
+            (current.chat.enabled && (chat.frame.parentNode !== host || !host.hasAttribute(attributes.host))) ||
+            (measured.SidebarPainted && !sidebar.frame.isConnected) ||
+            (player && player.parentNode !== chat.art)) {
+            if (!queued) sync();
+        } else if (player?.paused && !player.error && !motion.matches) playWhenVisible();
+        return measured;
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
     globalThis[key] = {
-        layout: () => measured,
+        layout,
         async set(next) {
             requested = next;
             for(const key of ["chat","sidebar"]) {
                 const picture=next[key];
-                if(!picture?.enabled)continue;
+                if(!picture?.enabled || (key==="sidebar" && next.mode==="orbit"))continue;
                 picture.data = next.images?.[key] ?? picture.data ??
                     (picture.hash && current?.[key]?.hash===picture.hash ? current[key].data : null);
                 if(!picture.data)throw new Error("Artwork cache miss");
@@ -657,20 +897,24 @@
             delete next.images;
             await Promise.all(["chat", "sidebar"].map(async key => {
                 const picture = next[key];
-                if (!picture?.enabled) return;
+                if (!picture?.enabled || (key==="sidebar" && next.mode==="orbit")) return;
                 if (current?.[key]?.data === picture.data && current[key].dimensions) {
                     picture.dimensions = current[key].dimensions;
                     picture.colors = current[key].colors;
                     return;
                 }
-                const img = new Image();
-                img.src = picture.data.poster || picture.data;
-                try {
-                    await img.decode();
-                } catch {
-                    picture.enabled = false;
-                    return;
+                // A renderer swap can abort the first decode. Retry locally
+                // with a fresh image, keeping the MP4 in the renderer cache.
+                let img;
+                for (const delay of [0, 180, 650, 1500]) {
+                    if (delay) await new Promise(resolve => setTimeout(resolve,delay));
+                    if (requested !== next) return;
+                    img = new Image();
+                    img.src = picture.data.poster || picture.data;
+                    try { await img.decode(); break; }
+                    catch { img = null; }
                 }
+                if (!img) { picture.enabled = false; return; }
                 picture.dimensions = { width: img.naturalWidth, height: img.naturalHeight };
                 try {
                     const sample = document.createElement("canvas");

@@ -34,12 +34,18 @@ sealed class WallpaperPipe : IDisposable
     static extern bool CreateProcess(string application,StringBuilder command,IntPtr security,IntPtr threadSecurity,bool inherit,uint flags,IntPtr environment,string cwd,ref Startup startup,out ProcessInfo info);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
 
-    public WallpaperPipe(string executable)
+    [DllImport("kernel32",SetLastError=true)] static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint exitCode);
+    [DllImport("kernel32",SetLastError=true)] static extern bool PeekNamedPipe(IntPtr pipe,IntPtr data,uint size,IntPtr read,IntPtr available,IntPtr left);
+
+    public WallpaperPipe(string executable,string aliasName,bool probeOnly=false)
     {
         IntPtr size = IntPtr.Zero, list = IntPtr.Zero, handles = IntPtr.Zero;
         bool initialized = false;
         try
         {
+            string alias=ClientEntry.AliasPath(aliasName);
+            if(!ClientEntry.HasAlias(alias))throw new IOException("请检查 Windows 应用执行别名或更新客户端");
             InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size);
             list = Marshal.AllocHGlobal(size);
             initialized = InitializeProcThreadAttributeList(list,1,0,ref size);
@@ -51,13 +57,27 @@ sealed class WallpaperPipe : IDisposable
             Marshal.WriteIntPtr(handles,IntPtr.Size,output);
             if (!UpdateProcThreadAttribute(list,0,new IntPtr(0x20002),handles,new IntPtr(IntPtr.Size*2),IntPtr.Zero,IntPtr.Zero)) throw new Win32Exception();
             var startup = new Startup { size = Marshal.SizeOf(typeof(Startup)), attributes = list };
-            var command = new StringBuilder(string.Format("\"{0}\" --remote-debugging-pipe --remote-debugging-io-pipes={1},{2}", executable,input.ToInt64(),output.ToInt64()));
+            var command = new StringBuilder(string.Format("\"{0}\" --remote-debugging-pipe --remote-debugging-io-pipes={1},{2}", alias,input.ToInt64(),output.ToInt64()));
             ProcessInfo info;
-            if (!CreateProcess(executable,command,IntPtr.Zero,IntPtr.Zero,true,0x80000,IntPtr.Zero,Path.GetDirectoryName(executable),ref startup,out info)) throw new Win32Exception();
-            try { client = Process.GetProcessById(info.id); }
-            finally { CloseHandle(info.thread); CloseHandle(info.process); }
-            send.DisposeLocalCopyOfClientHandle();
-            receive.DisposeLocalCopyOfClientHandle();
+            // Verify the image, package and pipe inheritance before startup. Only
+            // our new, still suspended child can ever enter the cleanup branch.
+            const uint suspended=4, extended=0x80000;
+            if (!CreateProcess(alias,command,IntPtr.Zero,IntPtr.Zero,true,extended|suspended,IntPtr.Zero,Path.GetDirectoryName(executable),ref startup,out info)) throw new Win32Exception();
+            bool running=false;
+            try {
+                if(!ClientEntry.Identified(info.process,executable))throw new IOException("商店身份未通过验证");
+                send.DisposeLocalCopyOfClientHandle();
+                receive.DisposeLocalCopyOfClientHandle();
+                if(!PeekNamedPipe(receive.SafePipeHandle.DangerousGetHandle(),IntPtr.Zero,0,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero))
+                    throw new IOException("客户端未继承壁纸管道");
+                if(probeOnly){send.WriteByte(0);return;}
+                client=Process.GetProcessById(info.id);
+                if(ResumeThread(info.thread)==uint.MaxValue)throw new Win32Exception();
+                running=true;
+            } finally {
+                if(!running)TerminateProcess(info.process,0);
+                CloseHandle(info.thread);CloseHandle(info.process);
+            }
             new Thread(Read) { IsBackground = true }.Start();
         }
         catch { Dispose(); throw; }
@@ -87,7 +107,8 @@ sealed class WallpaperPipe : IDisposable
                         var value = decoder.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(packet.GetBuffer(),0,(int)packet.Length));
                         object method;
                         if(value.TryGetValue("method",out method) &&
-                           ((string)method=="Page.frameNavigated" || (string)method=="Target.targetCreated" || (string)method=="Target.targetDestroyed")){
+                           ((string)method=="Page.frameNavigated" || (string)method=="Target.targetCreated" ||
+                            (string)method=="Target.targetInfoChanged" || (string)method=="Target.targetDestroyed")){
                             var notify=PageChanged;if(notify!=null)notify();
                         }
                         if (value.ContainsKey("id") && !replies.TryAdd(value)) return;
@@ -119,7 +140,8 @@ sealed class WallpaperPipe : IDisposable
             if (reply.ContainsKey("error")) throw new InvalidOperationException("页面正在切换，请稍候");
             return (Dictionary<string,object>)reply["result"];
         }
-        throw new IOException("客户端未回应壁纸连接");
+        if (replies.IsCompleted) throw new IOException("客户端壁纸连接已关闭");
+        throw new TimeoutException("客户端未回应壁纸连接");
     }
     public void Dispose()
     {

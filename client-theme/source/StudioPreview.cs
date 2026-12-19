@@ -20,6 +20,7 @@ sealed class StudioPreview:FrameworkElement
     Pic Target{get{return Side?Value.Sidebar:Value;}}
     Point start;int x,y;
     double dx,dy;
+    BitmapSource orbit;
     readonly Brush top=ChromeDecoration.TopLight();
     readonly string[] keys=new string[2];
     readonly BitmapSource[] images=new BitmapSource[2];
@@ -133,6 +134,15 @@ sealed class StudioPreview:FrameworkElement
                 }
                 d.DrawRectangle(fade,null,new Rect(sw,lh,w-sw,depth));
             }
+        }
+        if(!o.NativeLaunch && o.SidebarMode=="orbit"){
+            if(orbit==null){
+                using(var stream=typeof(StudioPreview).Assembly.GetManifestResourceStream("dragon.orbit.png"))
+                    orbit=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            }
+            d.PushOpacity(o.OrbitOpacity*.01);
+            d.DrawImage(orbit,side);
+            d.Pop();
         }
         if(!o.NativeLaunch && o.SidebarMode=="art"){
             var image=ImageFor(new Pic{Blur=0},1);

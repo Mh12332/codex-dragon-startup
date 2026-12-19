@@ -17,9 +17,9 @@ static class StartupTests
     }
 
     static string Observe(IntroSchedule s, long ms, int window = 1, bool focused = true,
-                          Opt options = null, bool minimized = false)
+                          Opt options = null, bool minimized = false, DateTime? started = null)
     {
-        return s.Observe(ms, old, new IntPtr(window), minimized, focused, false, options ?? full);
+        return s.Observe(ms, started ?? old, new IntPtr(window), minimized, focused, false, options ?? full);
     }
 
     static void Request(IntroSchedule s, long ms, string expected, Opt opt)
@@ -102,7 +102,23 @@ static class StartupTests
     static void Main(string[] args)
     {
         if (Array.IndexOf(args, "--probe") >= 0) { Probe(); return; }
+        if(Array.IndexOf(args,"--probe-launch")>=0){
+            string alias;
+            var exe=WallpaperSession.StoreClient(out alias);
+            using(new WallpaperPipe(exe,alias,true)) Console.WriteLine("PASS package identity, app ID, image and both pipe endpoints: "+alias);
+            return;
+        }
+        Check(ClientEntry.MainId==ShellIdentity.Id && ClientEntry.SkyId==ClientEntry.Family+"!Skydive","separate registered entries");
+        Check(ClientEntry.AliasPath("chatgpt-desktop.exe").EndsWith(@"\"+ClientEntry.Family+@"\chatgpt-desktop.exe"),"scoped alias");
+        bool invalid=false;
+        try{ ClientEntry.AliasPath(@"..\chatgpt-desktop.exe"); }catch(IOException){invalid=true;}
+        Check(invalid,"reject alias outside package");
         ColorChecks();
+        var orbit = new Opt { Enabled=true, Strength=44, SidebarMode="orbit" };
+        Check(!WallpaperSession.Mounted(orbit,false,true),"sidebar cannot mask missing chat wallpaper");
+        Check(WallpaperSession.Mounted(orbit,true,false),"collapsed sidebar with working chat");
+        orbit.Enabled=false;
+        Check(WallpaperSession.Mounted(orbit,false,true),"independent sidebar without chat");
         Check(Startup.Parse(new string[0]) == StartupAction.Launch, "double click");
         Check(Startup.Parse(new[]{"--launch"}) == StartupAction.Launch, "desktop");
         Check(Startup.Parse(new[]{"--settings"}) == StartupAction.Settings, "studio");
@@ -145,11 +161,26 @@ static class StartupTests
         Check(Observe(s,632000)==null && !s.Pending, "ignore transient gap");
         Observe(s,633000,0,false);
         Observe(s,637000);
-        Check(Observe(s,637180)=="full","hidden client reopened");
+        Check(Observe(s,637180)==null && !s.Pending,"official tray restore after long gap");
+        Observe(s,638000,0,false,minimized:true);
+        Check(s.Request(645000,true,false,old) && !s.Pending,"Dragon tray restores minimized client");
+        Observe(s,645050,3);
+        Check(Observe(s,645300,3)==null && !s.Pending,"restored window with new handle");
+        s=new IntroSchedule(start);
+        Observe(s,0,0,false);
+        Check(Observe(s,4000)==null && !s.Pending,"client already hidden when tray started");
+        Check(s.Request(5000,true,false,old) && !s.Pending,"running hidden client");
+        Observe(s,5500,0,false);
+        Observe(s,8000,2,started:start.AddSeconds(6));
+        Check(Observe(s,8200,2,started:start.AddSeconds(6))=="full","real relaunch after tray restore");
+        s=new IntroSchedule(start);
+        s.Request(0,true,false);
+        Observe(s,100,0,false,minimized:true);
+        Check(!s.Pending && Observe(s,3000)==null && Observe(s,3200)==null,"minimize cancels queued intro");
 
         s = new IntroSchedule(start);
         Observe(s,0,0,false);
-        Observe(s,55000,1,false);
+        Observe(s,55000,1,false,started:start.AddSeconds(1));
         Observe(s,68000);
         Observe(s,68100,2);
         Check(Observe(s,68200,2)==null && Observe(s,68300,2)=="full","slow official startup and splash switch");

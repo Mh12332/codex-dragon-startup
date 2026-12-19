@@ -9,12 +9,13 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Codex Dragon")]
 
 static class DragonTray
 {
+    internal const string GlassesEvent = @"Local\CodexDragon.Rayneo";
     internal const string ToggleEvent = @"Local\CodexDragon.Launcher.Toggle";
     internal const string LaunchEvent = @"Local\CodexDragon.Launch";
     internal const string SettingsEvent = @"Local\CodexDragon.Studio";
@@ -26,16 +27,23 @@ static class DragonTray
         if (args.Contains("--check-assets"))
             return CheckAssets();
 
+        try {
+            if(args.Contains("--skydive")){ClientEntry.OpenSky();return 0;}
+            if(args.Contains("--client-update")){ClientEntry.Updates();return 0;}
+            if(args.Contains("--native")){ClientEntry.OpenNative();return 0;}
+        } catch(Exception ex) { MessageBox.Show(ex.Message,"Codex Dragon");return 1; }
+        bool glasses=args.Contains("--rayneo");
         var action = Startup.Parse(args);
         bool firstInstance;
         using (var gate = new Mutex(true, @"Local\CodexDragon.Launcher", out firstInstance))
         {
-            if (!firstInstance) return Forward(action);
+            if (!firstInstance) return Forward(action,glasses);
 
             NativeWindowApi.SetProcessDpiAwarenessContext(new IntPtr(-4));
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var context=new DragonContext();
+            RayPanel.Boot(glasses);
             if (action == StartupAction.Launch) context.OpenCodex();
             if (action == StartupAction.Settings) context.RequestSettings();
             if (action == StartupAction.Toggle) context.RequestToggle();
@@ -44,10 +52,10 @@ static class DragonTray
         return 0;
     }
 
-    static int Forward(StartupAction action)
+    static int Forward(StartupAction action,bool glasses)
     {
-        if (action == StartupAction.Tray) return 0;
-        string name = action == StartupAction.Launch ? LaunchEvent :
+        if (!glasses && action == StartupAction.Tray) return 0;
+        string name = glasses ? GlassesEvent : action == StartupAction.Launch ? LaunchEvent :
                       action == StartupAction.Toggle ? ToggleEvent : SettingsEvent;
         // The first instance acquires the mutex before creating its events.
         // Let it own activation and playback even if a window already exists.
@@ -72,7 +80,8 @@ static class DragonTray
         }
         else if (action == StartupAction.Launch)
         {
-            if (!NativeWindowApi.Activate(NativeWindowApi.CodexHost(IntPtr.Zero))) NativeWindowApi.OpenStore();
+            try { if (!NativeWindowApi.Activate(NativeWindowApi.CodexHost(IntPtr.Zero))) NativeWindowApi.OpenStore(); }
+            catch(Exception ex){ MessageBox.Show(ex.Message,"Codex Dragon");return 1; }
         }
         else return 1;
         return 0;
@@ -88,7 +97,7 @@ static class DragonTray
             ThemeFile.Validate(DragonContext.AstraPath);
             using (var file = new BinaryReader(File.OpenRead(DragonContext.IntroPath)))
                 if (file.ReadBytes(4).Length != 4 || new string(file.ReadChars(4)) != "ftyp") return 1;
-            foreach (var name in new[] { "intro-bgm", "intro-whoosh", "intro-voice-en", "intro-voice-welcome" })
+            foreach (var name in new[] { "intro-bgm", "intro-whoosh", "intro-voice-en" })
                 using (var wav = new BinaryReader(File.OpenRead(Path.Combine(Path.GetDirectoryName(DragonContext.IntroPath), name + ".wav"))))
                 {
                     if (new string(wav.ReadChars(4)) != "RIFF") return 1;
@@ -116,6 +125,7 @@ sealed class DragonContext : ApplicationContext
     internal static readonly string PortraitPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "intro-portrait.png");
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly IntroSchedule schedule = new IntroSchedule(DateTime.UtcNow);
+    readonly EventWaitHandle glassesSignal = new EventWaitHandle(false, EventResetMode.AutoReset, DragonTray.GlassesEvent);
     readonly EventWaitHandle toggleSignal = new EventWaitHandle(false, EventResetMode.AutoReset, DragonTray.ToggleEvent);
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 750 };
     readonly EventWaitHandle settingsSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\CodexDragon.Appearance");
@@ -163,10 +173,12 @@ sealed class DragonContext : ApplicationContext
         menu = new DragonMenu(OpenCodex, page => Configure(page), Preview,
             delegate { try { ToggleStartup(); } catch (Exception ex) { Warn(ex); } },
             delegate { ExitThread(); });
+        RayPanel.Dark=appearance.DarkStudio;
+        menu.LaunchNative=()=>RunEntry(ClientEntry.OpenNative);
         menu.Opening += delegate { UpdateMenu(); };
         tray = new NotifyIcon { Icon = trayIcon,
             ContextMenuStrip = menu, Text = "Codex 龙娘", Visible = true };
-        tray.DoubleClick += delegate { OpenCodex(); };
+        tray.MouseDoubleClick += delegate(object sender,MouseEventArgs e) { if(e.Button==MouseButtons.Left) OpenCodex(); };
         MigrateLogin();
         dispatcher.CreateControl();
         launchWait = ThreadPool.RegisterWaitForSingleObject(launchSignal, delegate {
@@ -178,6 +190,11 @@ sealed class DragonContext : ApplicationContext
         Tick();
     }
 
+    void RunEntry(Action action)
+    {
+        try { action(); }
+        catch(Exception ex){Warn(ex);}
+    }
     void Warn(Exception ex) { tray.ShowBalloonTip(4500, "龙娘外观", ex.Message, ToolTipIcon.Warning); }
 
     internal static void OfflineStudio()
@@ -211,6 +228,7 @@ sealed class DragonContext : ApplicationContext
             settingsWindow = new DragonStudio(wallpaper,appearance,
                 () => WallpaperStatus+"  ·  "+identity+"\n"+lastIntro,
                 (h,o)=>PlayWith(h,o.IntroMode=="off"?"full":o.IntroMode,o.AudioMode,true,o));
+            settingsWindow.LaunchWorkspace = OpenCodex;
             if (page > 0) settingsWindow.Build(page);
             settingsWindow.ShowDialog();
             var next=settingsWindow.Result;
@@ -230,6 +248,8 @@ sealed class DragonContext : ApplicationContext
         if (next.IntroMode == "off") { schedule.Cancel(); CloseIntro(); }
         associated=IntPtr.Zero;
         appearance = next;
+        RayPanel.Dark=next.DarkStudio;
+        UpdateMenu();
         CloseDecoration();
         session.Update(next);
         Tick();
@@ -239,10 +259,11 @@ sealed class DragonContext : ApplicationContext
     {
         try
         {
-            if (!schedule.Request(clock.ElapsedMilliseconds, appearance.IntroMode != "off", Playing)) return;
+            var host = NativeWindowApi.CodexHost(window, true);
+            if (!schedule.Request(clock.ElapsedMilliseconds, appearance.IntroMode != "off", Playing,
+                host == null ? (DateTime?)null : host.StartedUtc)) return;
             if (schedule.Pending) lastIntro = "龙娘启动 · 等待工作区";
             poll.Interval = 100;
-            var host = NativeWindowApi.CodexHost(window, true);
             if (NativeWindowApi.Activate(host)) return;
             if (host != null || !appearance.NeedsSession) NativeWindowApi.OpenStore();
             else session.Launch();
@@ -293,6 +314,7 @@ sealed class DragonContext : ApplicationContext
     {
         if (settingsSignal.WaitOne(0) || studioSignal.WaitOne(0)) Configure();
         if (exiting) return;
+        if (glassesSignal.WaitOne(0)) RayPanel.Open();
         if (toggleSignal.WaitOne(0)) ToggleIntro();
         bool decorate = appearance.TopLight == true && appearance.Light > 0;
 
@@ -391,6 +413,7 @@ sealed class DragonContext : ApplicationContext
     protected override void ExitThreadCore()
     {
         exiting = true;
+        RayPanel.Shutdown();
         launchWait.Unregister(null);
         dispatcher.Dispose();
         poll.Dispose();
@@ -398,6 +421,7 @@ sealed class DragonContext : ApplicationContext
         CloseDecoration();
         CloseIntro();
         launchSignal.Dispose(); studioSignal.Dispose();
+        glassesSignal.Dispose();
         toggleSignal.Dispose();
         settingsSignal.Dispose();
         tray.Visible = false;
@@ -482,7 +506,7 @@ static class NativeWindowApi
     }
     public static void OpenStore()
     {
-        using (Process.Start("explorer.exe", @"shell:AppsFolder\" + ShellIdentity.Id)) { }
+        ClientEntry.OpenNative();
     }
 
     static Host cached;
@@ -585,4 +609,3 @@ static class NativeWindowApi
         return oldest;
     }
 }
-

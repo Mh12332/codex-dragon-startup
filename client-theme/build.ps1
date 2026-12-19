@@ -1,9 +1,10 @@
-﻿param([switch]$Package, [switch]$Test, [switch]$VisualTests)
+param([switch]$Package, [switch]$Test, [switch]$VisualTests,
+      [string]$NodeDir = "$PSScriptRoot\bin\node-v24.24.0-win-x64")
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
-$refs = 'PresentationCore','PresentationFramework','WindowsBase','System.Xaml','System','System.Core','Microsoft.CSharp','System.Drawing','System.Windows.Forms','System.Web.Extensions','UIAutomationClient','UIAutomationTypes' | ForEach-Object {
+$refs = 'PresentationCore','PresentationFramework','WindowsBase','System.Xaml','System','System.Core','Microsoft.CSharp','System.Drawing','System.Windows.Forms','System.Web.Extensions','System.Security','UIAutomationClient','UIAutomationTypes' | ForEach-Object {
     $path = Join-Path "$framework\WPF" "$_.dll"
     if (!(Test-Path $path)) { $path = Join-Path $framework "$_.dll" }
     "/reference:$path"
@@ -13,7 +14,7 @@ $build = Join-Path $root 'bin'
 New-Item -ItemType Directory -Path $build -Force | Out-Null
 $out = Join-Path $build 'CodexDragon.exe'
 $sources = (Get-ChildItem -LiteralPath $src -Filter '*.cs').FullName
-$resources = "/win32icon:$src\Dragon.ico", "/resource:$src\Tray.ico,dragon.tray.ico", "/resource:$src\TrayDark.ico,dragon.dark.ico", "/resource:$src\chat-wallpaper.js,dragon.wallpaper.js"
+$resources = "/win32icon:$src\Dragon.ico", "/resource:$src\Tray.ico,dragon.tray.ico", "/resource:$src\TrayDark.ico,dragon.dark.ico", "/resource:$src\chat-wallpaper.js,dragon.wallpaper.js", "/resource:$src\Orbit.png,dragon.orbit.png", "/resource:$src\AstraFlight.jpg,dragon.astra.jpg"
 & "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /main:DragonTray $resources "/out:$out" $refs $sources
 if ($LASTEXITCODE) { throw "编译失败 ($LASTEXITCODE)" }
 if ($Test -or $VisualTests) {
@@ -51,7 +52,9 @@ if ($Package) {
     try {
         New-Item -ItemType Directory -Path "$stage\assets" | Out-Null
         Copy-Item $out $stage
-        foreach ($name in 'Astra.mp4','intro-eye.png','intro-portrait.png','intro-plate.mp4','intro-bgm.wav','intro-whoosh.wav','intro-voice-en.wav','intro-voice-welcome.wav') {
+        & "$NodeDir\node.exe" "$root\tools\package-rayneo.mjs" "$stage\rayneo"
+        if ($LASTEXITCODE) { throw "雷鸟组件打包失败" }
+        foreach ($name in 'Astra.mp4','intro-eye.png','intro-portrait.png','intro-plate.mp4','intro-bgm.wav','intro-whoosh.wav','intro-voice-en.wav') {
             Copy-Item -LiteralPath (Join-Path "$root\assets" $name) -Destination "$stage\assets"
         }
         Copy-Item -LiteralPath "$root\..\LICENSE","$root\..\CHANGELOG.md" -Destination $stage

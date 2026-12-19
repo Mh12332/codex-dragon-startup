@@ -1,0 +1,334 @@
+{
+  "name": "dragon-live",
+  "version": 5,
+  "fields": {
+    "stage": "string",
+    "detail": "string",
+    "title": "string",
+    "stamp": "string",
+    "visible": "number"
+  },
+  "nodes": [
+    {
+      "kind": "path",
+      "x": 496,
+      "y": 22,
+      "points": [
+        2,
+        -11,
+        -4,
+        -9,
+        -9,
+        -4,
+        -10,
+        1,
+        -8,
+        6,
+        -4,
+        10,
+        2,
+        11,
+        8,
+        9,
+        11,
+        5,
+        6,
+        6,
+        1,
+        4,
+        -2,
+        0,
+        -2,
+        -6,
+        2,
+        -11
+      ],
+      "tone": "muted"
+    },
+    {
+      "kind": "path",
+      "x": 506,
+      "y": 17,
+      "points": [
+        0,
+        -6,
+        1.5,
+        -1.5,
+        4.5,
+        0,
+        1.5,
+        1.5,
+        0,
+        6,
+        -1.5,
+        1.5,
+        -4.5,
+        0,
+        -1.5,
+        -1.5,
+        0,
+        -6
+      ],
+      "tone": "muted"
+    },
+    {
+      "kind": "path",
+      "x": 517,
+      "y": 34,
+      "points": [
+        0,
+        0,
+        2,
+        9,
+        1,
+        15,
+        -2,
+        24,
+        -3,
+        32,
+        -2,
+        38
+      ],
+      "tone": "faint"
+    },
+    {
+      "kind": "circle",
+      "x": 517,
+      "y": 47,
+      "r": 1.6,
+      "fill": true,
+      "tone": "muted"
+    },
+    {
+      "kind": "path",
+      "x": 516,
+      "y": 81,
+      "points": [
+        0,
+        -5,
+        1.5,
+        -1.5,
+        3.75,
+        0,
+        1.5,
+        1.5,
+        0,
+        5,
+        -1.5,
+        1.5,
+        -3.75,
+        0,
+        -1.5,
+        -1.5,
+        0,
+        -5
+      ],
+      "tone": "muted"
+    },
+    {
+      "kind": "circle",
+      "x": 519,
+      "y": 94,
+      "r": 1.2,
+      "fill": true,
+      "tone": "faint"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "处理中",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "正在处理"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "执行中",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "正在调用工具"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "处理中",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "正在处理结果"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "回复中",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "正在回复"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "同步中",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "正在汇报进展"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "待确认",
+      "tone": "normal",
+      "when": {
+        "bind": "stage",
+        "equals": "等待确认"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "已结束",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "本轮已结束"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "已中止",
+      "tone": "muted",
+      "when": {
+        "bind": "stage",
+        "equals": "任务已中止"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 411,
+      "y": 11,
+      "size": 18,
+      "w": 66,
+      "text": "出错了",
+      "tone": "normal",
+      "when": {
+        "bind": "stage",
+        "equals": "任务出错"
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 365,
+      "y": 11,
+      "size": 18,
+      "w": 41,
+      "bind": "stamp",
+      "tone": "muted",
+      "when": {
+        "bind": "visible",
+        "equals": 1
+      },
+      "align": "right"
+    },
+    {
+      "kind": "text",
+      "x": 331,
+      "y": 11,
+      "w": 65,
+      "align": "right",
+      "size": 18,
+      "bind": "stamp",
+      "tone": "muted",
+      "when": {
+        "bind": "visible",
+        "equals": 0
+      }
+    },
+    {
+      "kind": "path",
+      "x": 407,
+      "y": 21,
+      "points": [
+        0,
+        -5,
+        1,
+        -1,
+        4,
+        0,
+        1,
+        1,
+        0,
+        5,
+        -1,
+        1,
+        -4,
+        0,
+        -1,
+        -1,
+        0,
+        -5
+      ],
+      "tone": "faint",
+      "when": {
+        "bind": "visible",
+        "equals": 0
+      }
+    },
+    {
+      "kind": "text",
+      "x": 416,
+      "y": 11,
+      "w": 62,
+      "size": 18,
+      "text": "已连接",
+      "tone": "muted",
+      "when": {
+        "bind": "visible",
+        "equals": 0
+      }
+    }
+  ]
+}

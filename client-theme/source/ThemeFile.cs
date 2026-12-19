@@ -83,8 +83,9 @@ static class ThemeFile
         if(o.Sidebar==null||
            !new[]{"full","short","still","off"}.Contains(o.IntroMode)||
            !new[]{"all","music","mute"}.Contains(o.AudioMode)||
-           !new[]{"off","art","shared","independent"}.Contains(o.SidebarMode))throw new InvalidDataException("无法读取该主题。");
+           !new[]{"off","art","shared","independent","orbit"}.Contains(o.SidebarMode))throw new InvalidDataException("无法读取该主题。");
         NormalizePicture(o);NormalizePicture(o.Sidebar);
+        o.OrbitOpacity=Clamp(o.OrbitOpacity,10,100);
         o.ArtOpacity=Clamp(o.ArtOpacity,10,85);o.ArtScale=Clamp(o.ArtScale,120,250);
         o.Reading=Clamp(o.Reading,0,100);o.ReadWidth=Clamp(o.ReadWidth,30,90);o.Edge=Clamp(o.Edge,60,200);
         o.Light=Clamp(o.Light,0,100);o.Frost=Clamp(o.Frost,0,100);o.RepeatMinutes=Clamp(o.RepeatMinutes,0,60);

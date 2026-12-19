@@ -45,7 +45,8 @@ sealed class VideoIntro : Window
     internal bool Paused { get { return pausedAt >= 0; } }
     internal double PlayedSeconds { get { return playing.Elapsed.TotalSeconds; } }
     internal int Interruptions { get; private set; }
-    bool holdingPortrait;
+    const double CinemaDuration = 11.5;
+    double nextAudioSync;
     bool stoppedByUserOrTimeout;
     bool fallback;
     Vector exitDrift, exitDriftVelocity;
@@ -73,7 +74,7 @@ sealed class VideoIntro : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         ShowActivated = false;
-        Background = Brushes.Black;
+        Background = new SolidColorBrush(Color.FromRgb(8,15,35));
         player = new MediaElement {
             LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
             Stretch = Stretch.UniformToFill, IsMuted = true, IsHitTestVisible = false
@@ -83,7 +84,8 @@ sealed class VideoIntro : Window
         RenderOptions.SetBitmapScalingMode(restingFrame, BitmapScalingMode.Linear);
         if (mode == "full")
         {
-            optics = new IntroOptics { RefractionImage = still };
+            optics = new IntroOptics { RefractionImage = still, Visibility = Visibility.Hidden };
+            restingFrame.Visibility = Visibility.Hidden;
             RenderOptions.SetBitmapScalingMode(optics, BitmapScalingMode.Linear);
         }
         artwork.RenderTransform = camera;
@@ -107,17 +109,17 @@ sealed class VideoIntro : Window
         viewport.SizeChanged += delegate { FitArtwork(); };
         Content = viewport;
         player.MediaOpened += delegate { if (!fallback) BeginPlayback(); };
-        player.MediaEnded += delegate { if (!IsClosed && !fallback) HoldPortrait(); };
+        player.MediaEnded += delegate { if (!IsClosed && !fallback) Finish(); };
         player.MediaFailed += delegate { UsePortrait(); };
         monitor.Tick += delegate { MonitorPlayback(); };
-        MouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) {
+        PreviewMouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) {
             e.Handled = true;
-            if (IsPlaying && !Paused && PlayedSeconds >= .4 && this.foreground() == this.owner)
-                Skip();
+            Skip();
         };
         SourceInitialized += delegate
         {
             overlay = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(overlay).AddHook(HandleClick);
             int style = GetWindowLong(overlay, -20);
             // Consume an explicit skip click so it cannot activate hidden client controls.
             SetWindowLong(overlay, -20, style | 0x08080080); // no activation, layered, toolwindow
@@ -164,6 +166,11 @@ sealed class VideoIntro : Window
     {
         if (IsClosed || fallback || mode != "full") return;
         fallback = true;
+        if (!preview && readiness == null) readiness = new IntroReadiness(owner);
+        Mute();
+        optics.Visibility = restingFrame.Visibility = Visibility.Visible;
+        camera.Matrix = Matrix.Identity;
+        FitArtwork();
         player.Visibility = Visibility.Collapsed;
         player.Close();
         BeginPlayback();
@@ -179,16 +186,8 @@ sealed class VideoIntro : Window
     public void Mute()
     {
         if (audio == null) return;
-        audio.StopImmediately();
+        audio.Stop();
         audio = null;
-    }
-
-    void HoldPortrait()
-    {
-        if (holdingPortrait) return;
-        holdingPortrait = true;
-        player.Opacity = 0;
-        player.Pause();
     }
 
     static BitmapSource LoadFrame(string path)
@@ -212,7 +211,6 @@ sealed class VideoIntro : Window
         escapeHeld = EscapeDown();
         loading.Start();
         monitor.Start();
-        if (mode == "full" && !preview) readiness = new IntroReadiness(owner);
         CompositionTarget.Rendering += Render;
         if (mode == "full")
         {
@@ -237,7 +235,11 @@ sealed class VideoIntro : Window
     {
         double w = viewport.ActualWidth, h = viewport.ActualHeight;
         if (w <= 0 || h <= 0) return;
-        artworkBounds = CoverViewport(new Size(w, h));
+        if (mode == "full" && !fallback) {
+            // Keep both the slogan and the reaching hand inside the window.
+            double fit = Math.Min(w / 1920, h / 1080);
+            artworkBounds = new Rect((w - 1920 * fit) * .5, (h - 1080 * fit) * .5, 1920 * fit, 1080 * fit);
+        } else artworkBounds = CoverViewport(new Size(w,h));
         foreach (FrameworkElement layer in artwork.Children)
         {
             if (layer == eyeGlint)
@@ -294,6 +296,23 @@ sealed class VideoIntro : Window
             if (t >= 1) Finish();
             return;
         }
+        if (!fallback)
+        {
+            // Titles and lens effects are baked into the AE render.
+            double clock = player.Position.TotalSeconds;
+            if (clock <= 0 || clock > CinemaDuration + .1) clock = elapsed;
+            if (audio != null && elapsed >= nextAudioSync) {
+                audio.Sync(clock);
+                nextAudioSync = elapsed + .42;
+            }
+            // Full cinema ends on a fixed frame. Fade the overlay in place,
+            // independently of workspace layout and composer position.
+            double alpha = IntroOptics.Ease(Math.Min(1,clock/.18)) *
+                (1-IntroOptics.Ease(Math.Max(0,Math.Min(1,(clock-10.84)/.65))));
+            SetOpacity((byte)Math.Round(alpha*255));
+            if (clock >= CinemaDuration || elapsed >= CinemaDuration+1.5) Finish();
+            return;
+        }
         if (exitStarted < 0) SetOpacity((byte)Math.Round(255 * IntroOptics.Ease(Math.Min(1, elapsed / .18))));
         if (exitStarted >= 0) exitTime = elapsed - exitStarted;
         if (exitStarted < 0 && elapsed >= EarliestExit && (preview || readiness.IsReady || elapsed >= MaxWaitForWorkspace) && IntroOptics.CanFocus(elapsed))
@@ -302,10 +321,8 @@ sealed class VideoIntro : Window
             DriftAt(elapsed, out exitDrift, out exitDriftVelocity);
         }
         double progress = Math.Min(1, exitTime / ExitDuration);
-        if (audio != null) audio.Update(elapsed, exitStarted >= 0, progress);
         if (progress >= 1)
         {
-            if (audio != null) audio.AllowWelcomeTail();
             SetOpacity(0);
             Finish();
             return;
@@ -339,13 +356,9 @@ sealed class VideoIntro : Window
         var origin = new Point(artwork.X + artwork.Width * IrisInArtwork.X, artwork.Y + artwork.Height * IrisInArtwork.Y);
         double p = Math.Max(0, Math.Min(1, progress));
         double seconds = p * ExitDuration;
-        double push = IntroOptics.Ease((seconds - .32) / 1.63);
-        double zoom = 1 + .055 * IntroOptics.Ease(seconds / .85) + 1.08 * push * (.65 + .35 * push);
-        var target = new Vector(viewportSize.Width * .55 - origin.X, viewportSize.Height * .47 - origin.Y);
-        var movement = p == 0 ? drift : target * push + (initialDrift + initialVelocity * seconds) * (1 - push);
+        // Let the fallback illustration settle with its existing velocity.
+        var movement = p == 0 ? drift : initialDrift + initialVelocity * (.15 * (1 - Math.Exp(-seconds / .15)));
         var transform = Matrix.Identity;
-        transform.ScaleAt(zoom, zoom, origin.X, origin.Y);
-        transform.RotateAt(-1.1 * push, origin.X, origin.Y);
         transform.Translate(movement.X, movement.Y);
         iris = origin + movement;
         return transform;
@@ -354,11 +367,29 @@ sealed class VideoIntro : Window
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     static bool EscapeDown() { return GetAsyncKeyState(0x1B) < 0; }
 
+    IntPtr HandleClick(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // Keep Codex focused and accept clicks anywhere on the video surface.
+        if (message == 0x0021) { handled = true; return new IntPtr(3); } // MA_NOACTIVATE
+        if (message == 0x0201 || message == 0x0203) // left down / double click
+        {
+            handled = true;
+            Skip();
+        }
+        return IntPtr.Zero;
+    }
+
     void Skip()
     {
+        if (IsClosed || stoppedByUserOrTimeout) return;
         stoppedByUserOrTimeout = true;
+        SetOpacity(0);
+        monitor.Stop();
+        CompositionTarget.Rendering -= Render;
+        Mute();
         status("已手动跳过片头");
-        Close();
+        // Let Windows finish dispatching the click before tearing down WPF media.
+        Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => { if (!IsClosed) Close(); }));
     }
 
     // Electron may hand focus to the shell and replace its initial window well
@@ -386,7 +417,14 @@ sealed class VideoIntro : Window
             Close();
             return;
         }
-        if (foreground() != owner || !NativeWindowApi.IsWindowVisible(owner) || NativeWindowApi.IsIconic(owner))
+        if (!NativeWindowApi.IsWindowVisible(owner) || NativeWindowApi.IsIconic(owner))
+        {
+            stoppedByUserOrTimeout = true;
+            status("工作区已最小化或隐藏，片头已停止");
+            Close();
+            return;
+        }
+        if (foreground() != owner)
         {
             if (!Paused)
             {
@@ -394,7 +432,7 @@ sealed class VideoIntro : Window
                 Interruptions++;
                 playing.Stop();
                 SetOpacity(0);
-                if (IsPlaying && mode == "full" && !holdingPortrait && !fallback) player.Pause();
+                if (IsPlaying && mode == "full" && !fallback) player.Pause();
                 if (audio != null) audio.Pause();
                 status("已暂停，等待返回工作区");
             }
@@ -408,10 +446,10 @@ sealed class VideoIntro : Window
             escapeHeld = EscapeDown();
             if (IsPlaying)
             {
-                if (mode == "full" && !holdingPortrait && !fallback) player.Play();
+                if (mode == "full" && !fallback) player.Play();
                 playing.Start();
             }
-            if (audio != null) audio.Resume();
+            if (audio != null) audio.Resume(player.Position.TotalSeconds);
             status("已返回工作区，继续播放");
         }
         bool escape = EscapeDown();

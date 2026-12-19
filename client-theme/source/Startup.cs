@@ -29,9 +29,9 @@ internal sealed class IntroSchedule
 {
     readonly DateTime baseline;
     DateTime latest;
-    long requestAt = -10000, deadline, stableSince, absentSince = -1, lastFull = -1;
+    long requestAt = -10000, deadline, stableSince, lastFull = -1;
     IntPtr candidate;
-    bool observed, hadWorkspace, retry;
+    bool retry;
     public bool Pending { get; private set; }
     public bool Expired { get; private set; }
     public string Origin { get; private set; }
@@ -49,8 +49,16 @@ internal sealed class IntroSchedule
 
     public void Cancel() { Pending = false; retry = false; }
 
-    public bool Request(long now, bool enabled, bool playing)
+    public bool Request(long now, bool enabled, bool playing, DateTime? running = null)
     {
+        // Activating a resident client must not queue an intro, even when
+        // Electron has hidden all its windows or replaced their handles.
+        if (running.HasValue)
+        {
+            if (running.Value > latest) latest = running.Value;
+            Cancel();
+            return true;
+        }
         if (playing || now - requestAt < 1500) return false;
         requestAt = now;
         if (enabled) Arm(now, "龙娘启动", 90000);
@@ -77,22 +85,13 @@ internal sealed class IntroSchedule
     {
         Expired = false;
         bool visible = window != IntPtr.Zero;
-        bool present = visible || minimized;
-        bool reopened = hadWorkspace && absentSince >= 0 && now - absentSince >= 2000;
-        bool first = !hadWorkspace && (observed || started >= baseline);
-        bool newer = hadWorkspace && started > latest;
-        observed = true;
-        if (!present)
+        if (visible || minimized)
         {
-            if (absentSince < 0) absentSince = now;
-        }
-        else
-        {
-            absentSince = -1;
-            hadWorkspace = true;
+            bool fresh = started > latest && started >= baseline;
             if (started > latest) latest = started;
-            if (!Pending && !playing && !minimized && (first || newer || reopened))
-                Arm(now, reopened && !newer ? "后台唤回" : "客户端启动", 45000);
+            if (minimized) Cancel();
+            else if (!Pending && !playing && fresh)
+                Arm(now, "客户端启动", 45000);
         }
         if (settings.IntroMode == "off") Cancel();
         if (!Pending) return null;
