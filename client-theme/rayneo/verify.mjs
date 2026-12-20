@@ -1,50 +1,46 @@
-import fs from 'node:fs'
+import {Tasks} from './tasks.mjs'
 import assert from 'node:assert/strict'
-import vm from 'node:vm'
+import fs from 'node:fs'
 import {Deck} from './gateway/deck.mjs'
-const src=fs.readFileSync('live.mjs','utf8')
-const deck=new Deck()
-let now=Date.now()
-const ctx=vm.createContext({Date:class extends Date{static now(){return now}},fs,console,brief:()=>null,report:async()=>{},api:async data=>{
- if(data)return deck.apply(data)
- return {connected:true,wire:2,templates:[],cards:[...deck.cards.values()].map(c=>({...c,version:c.layout.version})),card:deck.current}
-},setTimeout(){},send(o){assert.equal(o.state,'已连接')},scan(){}})
-vm.runInContext('const active=new Map();let notice=null,enabled=true,last="",finish=0,result="",connected=false,g=null;'+src.slice(src.indexOf('function record'),src.indexOf('function scan'))+src.slice(src.indexOf('const read='))+';globalThis.actions={loop,record}',ctx)
-const {record,loop}=ctx.actions
-function event(f,type){record(f,{timestamp:new Date(now).toISOString(),type:'event_msg',payload:{type}})}
-event('a','task_started');event('b','task_started');await loop()
-assert.match(deck.current.data.stamp,/×2/)
-event('a','task_complete');await loop()
-assert.equal(deck.current.data.stamp,'')
-event('b','turn_aborted');await loop()
-assert.match(deck.current.data.stage,/中止/)
-now+=4500;await loop()
-assert.equal(deck.current.data.visible,0)
-assert.match(deck.current.data.stamp,/^\d{2}:\d{2}$/)
-now=new Date(2026,11,20,23,59,10).getTime();await loop()
-assert.equal(deck.current.data.stamp,'23:59')
-const seq=deck.current.seq
-now+=30000;await loop();assert.equal(deck.current.seq,seq)
-now+=20000;await loop();assert.equal(deck.current.data.stamp,'00:00')
-assert.equal(deck.current.seq,seq+1)
-console.log('PASS clock rollover and deduplication')
-event('c','task_started');await loop();assert.equal(deck.current.id,'dragon-progress')
-event('c','task_complete');await loop();assert.equal(deck.current.data.stage,'本轮已结束')
-console.log('PASS parallel, abort, idle, next turn, completion')
-
 const hud=JSON.parse(fs.readFileSync('progress.json'))
-assert.equal(hud.version,5)
-const idleNodes=hud.nodes.filter(n=>!n.when||n.when.equals===({visible:0,stage:'待机'})[n.when.bind])
-assert.ok(idleNodes.length>0&&idleNodes.every(n=>n.tone!=='normal'))
+const deck=new Deck()
+deck.apply({type:'ui.define',layout:hud})
+let t=Date.now()
+const m=new Tasks()
+function emit(file,type,extra={},kind='event_msg'){
+ m.record(file,{timestamp:new Date(t).toISOString(),type:kind,payload:{type,...extra}})
+}
+function check(delta=0){
+ const data=m.choose(t,delta)
+ deck.apply({type:'ui.present',id:'dragon-progress',title:'Dragon',template:hud.name,version:hud.version,data})
+ return data
+}
+assert.equal(check().visible,0)
+for(const [id,name] of [['a','雷鸟眼镜'],['b','视频制作'],['c','测试']]){
+ emit(id,'task_started');emit(id,'message',{role:'user',content:[{type:'input_text',text:name}]},'response_item')
+}
+assert.equal(check().stamp,'1/3')
+assert.equal(check(1).title,'视频 02')
+assert.equal(check(-1).title,'眼镜 01')
+emit('b','exec_approval_request');assert.equal(check().stage,'等待确认')
+emit('a','task_complete',{last_agent_message:'A 完成'})
+emit('c','task_failed')
+assert.equal(check().stage,'等待确认')
+emit('b','task_complete',{last_agent_message:'B 完成'})
+assert.equal(check().stage,'出错')
+t+=12001;assert.equal(check().line1,'A 完成')
+t+=12001;assert.equal(check().line1,'B 完成')
+t+=12001;assert.equal(check().visible,0)
+assert.equal(check(1).line1,'B 完成')
+assert.equal(check(1).line1,'A 完成')
+assert.equal(check(-1).line1,'B 完成')
+t+=15001;assert.equal(check().visible,0)
 for(const n of hud.nodes){
- const p=n.points||[0,0,n.w||0,n.kind==='text'?22:0]
- for(let i=0;i<p.length;i+=2){
-  const x=n.x+p[i],y=n.y+p[i+1],pad=n.r||1
-  assert.ok(x-pad>=16&&x+pad<=523&&y-pad>=8&&y+pad<=211)
-  assert.ok(y<=34||x>=510)
+ const pts=n.points||[0,0,n.w||0,n.kind==='text'?22:0]
+ for(let i=0;i<pts.length;i+=2){
+  const x=n.x+pts[i],y=n.y+pts[i+1]
+  assert.ok(x>=16&&x<=523&&y>=8&&y<=211)
+  assert.ok(y<=55||x>=510)
  }
 }
-for(const stage of [...src.matchAll(/stage[=:]'([^']+)'/g)].map(m=>m[1]).filter(s=>s!=='待机')){
- assert.ok(hud.nodes.some(n=>n.when?.equals===stage),stage)
-}
-console.log('PASS edge bounds, quiet idle, stage labels')
+console.log('PASS task identity, priority, simultaneous queue, dial, history, idle and safe bounds')

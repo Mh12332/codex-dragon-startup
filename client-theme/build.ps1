@@ -60,7 +60,7 @@ if ($Package) {
         Copy-Item -LiteralPath "$root\..\LICENSE","$root\..\CHANGELOG.md" -Destination $stage
         $readme = [IO.File]::ReadAllText("$root\..\README.md")
         $start = $readme.IndexOf('## 效果预览')
-        $end = $readme.IndexOf('## 推荐外观配色')
+        $end = $readme.IndexOf('## 安装与启动')
         if ($start -ge 0 -and $end -gt $start) { $readme = $readme.Remove($start,$end-$start) }
         [IO.File]::WriteAllText("$stage\README.md",$readme)
         $check = Start-Process -FilePath "$stage\CodexDragon.exe" -ArgumentList '--check-assets' -Wait -PassThru -WindowStyle Hidden

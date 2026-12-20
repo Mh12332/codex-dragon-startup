@@ -13,7 +13,7 @@
     "build:release": "rapp build --mode release --output build/signed/RayneoGenUI.rpk",
     "dev": "rapp dev",
     "gateway": "node gateway/server.mjs",
-    "test": "node --test gateway/test.mjs",
+    "test": "node verify.mjs && node verify-brief.mjs && node verify-progress.mjs && node verify-sessions.mjs && node verify-turn.mjs",
     "voice": "node gateway/launch.mjs"
   },
   "devDependencies": {

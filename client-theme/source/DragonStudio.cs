@@ -220,7 +220,7 @@ sealed partial class DragonStudio:Window
         } else if(page==4){
             Pick("启动片头","Astra 6.3 · 电影版|日常短片头|静态淡出|关闭","full|short|still|off",o.IntroMode,v=>o.IntroMode=v);
             if(o.IntroMode=="full"){
-                Note("The Impossible  ·  11.5 秒  ·  英文配音。单击画面或按 Esc 跳过。");
+                Note("First Light  ·  11.5 秒  ·  英文配音。按 Esc 跳过。");
                 Flag("短时间内再启动时缩短片头",o.ShortenRepeats,v=>{
                     o.ShortenRepeats=v;
                     if(v && o.RepeatMinutes<1)o.RepeatMinutes=10;
@@ -256,7 +256,7 @@ sealed partial class DragonStudio:Window
             Note(File.Exists(DragonContext.IntroPath)&&File.Exists(DragonContext.PortraitPath)&&File.Exists(DragonContext.StillPath)?"片头画面文件齐全":"片头素材缺失");
             Heading("壁纸缓存");Note(store.CleanCache(initial,o,false));
             Row(Btn("清理闲置图片",()=>{if(MessageBox.Show(this,"清理未使用的壁纸缓存？","龙娘外观",MessageBoxButton.YesNo)==MessageBoxResult.Yes){store.CleanCache(initial,o,true);Build(6);}}));
-            Heading("Codex Dragon  2.3.1");Note("退出工具可停止窗口装饰。保存到 Codex 的颜色会保留。");
+            Heading("Codex Dragon  "+typeof(DragonStudio).Assembly.GetName().Version.ToString(3));Note("退出工具可停止窗口装饰。保存到 Codex 的颜色会保留。");
         }
         Refresh();
     }

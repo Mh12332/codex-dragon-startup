@@ -1,5 +1,44 @@
 # 更新日志
 
+## v2.4.0 · Astra《First Light》与雷鸟多任务简报 · 2026-12-20
+
+### 11.5 秒电影片头《First Light》
+
+从星环和睁眼特写开始，Astra 在观星台上推起眼镜、跃出拱门。她振翼穿过云海，回身接住晨星，再把星光送向屏幕。最后一颗星化为终端提示符 `>_`，画面在原位淡出。
+
+- 保留英文台词 **“Bring me the impossible. We’ll start there.”**。新片以可灵 4.5 Preview 的三个 24 帧角色镜头为基础，结合 Blender 的棱镜和星轨、After Effects 的镜头与文字合成，输出 1920 × 1080、60 帧每秒。
+- 重做音乐和音效，调整两句英文的入点。镜框轻响、掠过拱门的风声、振翼和片尾按键声分别对应画面。背景音乐、角色声音和电影音效可单独调节。
+- 外观中心更新片名和封面。导航栏与诊断页从程序读取版本号。日常短片头仍为约 1.15 秒的静音紫瞳特写，保留静态淡出和关闭选项。
+- 随时在 **外观设置 → 片头与声音** 选择 **Astra 6.3 · 电影版 → 全部 → 预览片头**。若只想用播放器观看，请下载[有声完整版](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.4.0/Astra-FirstLight-11.5s.mp4)。
+
+### 雷鸟 iO 多任务简报（可选）
+
+- 显示电脑本地时间、任务分类、编号、当前阶段和多任务序号。等待确认优先，异常、中止和完成结果按优先级排队。
+- 进展自动展示约 8 秒，结果约 12 秒。顺时针旋转查看下一项，逆时针返回，手动选择保持约 15 秒。最近的进展和结果各可回看 5 条。
+- 改进本机会话恢复，支持跨日期的长任务，跳过子任务和超大日志行，处理分段写入、日志截断和首次运行时还没有会话目录的情况。
+- 补全运行包里的会话扫描、任务管理与测试模块。打包时用随附的 Node.js 检查网关入口能否加载。
+
+**连接方法**　电脑使用完整 Windows x64 运行包，已含 OpenRayneo 网关、Node.js 和依赖。手机先用官方 **雷鸟 AI** 连接 iO 眼镜，再直接在 **雷鸟 AI App 内搜索并下载 RayneoGenUI**。手机和电脑接入同一可信局域网后，右键龙娘托盘图标，选 **雷鸟眼镜 → 开启眼镜联动**，在 RayneoGenUI 首页点 **扫码连接**，核对地址和指纹后确认。
+
+**隐私提示**　联动默认关闭。开启推送并连接后，网关读取本机近期 Codex 会话事件。眼镜可能显示公开进度和最终答复摘录，每条最多两行、每行最多 15 个字符。过滤无法识别全部敏感内容。处理机密任务前请关闭联动。[连接、旋钮操作和故障排查](https://github.com/Mh12332/codex-dragon-startup/blob/v2.4.0/client-theme/rayneo/README.md)
+
+### 下载与升级
+
+| 文件 | 用途 |
+| --- | --- |
+| [CodexDragon-Windows.zip](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.4.0/CodexDragon-Windows.zip) | Windows x64 完整运行包。使用软件只需下载此文件。 |
+| [Astra-FirstLight-11.5s.mp4](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.4.0/Astra-FirstLight-11.5s.mp4) | 含音乐、音效和英文配音的独立预览。运行包用视频和三条音轨分别播放。 |
+| [Astra.mp4](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.4.0/Astra.mp4) | 16 秒静音循环壁纸，运行包已包含。 |
+| [SHA256SUMS.txt](https://github.com/Mh12332/codex-dragon-startup/releases/download/v2.4.0/SHA256SUMS.txt) | 上述三个文件的 SHA-256 校验值。 |
+
+保存工作，完全退出 Codex，再从旧版托盘选择 **退出龙娘工具**。把新版 ZIP 完整解压到新目录，运行 `CodexDragon.exe`。当前用户的设置和自定义壁纸保留。路径改变时请在「启动设置」重新创建桌面入口。内置眼镜网关重启后需要重新扫码。
+
+### 文档与署名
+
+首页加入新版界面和托盘截图，补充安装、升级、声音设置与眼镜联动说明。早期的交互预览和两张背景图移入 `docs/历史素材`。
+
+龙娘原型参考 [ZipZipPipe 发布的角色三视图](https://www.bilibili.com/opus/1238613841710940181)。[Mh12332](https://github.com/Mh12332) 在此基础上重新设计了 **GPT-6.3 Astra**。可[在线翻阅《星轨与流墨》](https://mh12332.github.io/astra-dragon/)，或查看 [Astra 独立设定仓库](https://github.com/Mh12332/astra-dragon)。
+
 ## v2.3.1 · Astra 展翼、星轨侧栏与雷鸟眼镜联动 · 2026-12-19
 
 本次正式版汇总了 v2.2.0 之后的改动，包含未单独发布的 v2.3.0。

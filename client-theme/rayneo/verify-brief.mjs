@@ -7,7 +7,7 @@ const api=async p=>{if(!p)return {connected:true,wire:2,templates:d.templates.li
 const c=d.apply(p).card;return {rev:c?.rev}}
 const hud=JSON.parse(fs.readFileSync('progress.json'))
 await api({type:'ui.define',layout:hud})
-await api({type:'ui.present',id:'dragon-progress',template:hud.name,version:hud.version,title:'任务',data:{stamp:'',visible:0,stage:'待机',title:'Astra',detail:'已连接'}})
+await api({type:'ui.present',id:'dragon-progress',template:hud.name,version:hud.version,title:'任务',data:{clock:'08:00',line1:'',line2:'',alert:0,stamp:'',visible:0,stage:'待机',title:'Astra',detail:'已连接'}})
 const report=reporter()
 const sample=brief({type:'task_complete',last_agent_message:'**任务结果推送已开启。** 眼镜电量暂时无法读取。'})
 assert.equal(sample.a,'任务结果推送已开启。')

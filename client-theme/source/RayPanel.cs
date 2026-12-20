@@ -189,7 +189,7 @@ sealed class RayPanel : Form
         }else{
             summary.Text="正在连接网关";detail.Text="请保持手机和电脑在同一可信局域网。";
         }
-        note.Text="眼镜会显示任务进度和答复开头约 40 字。\n"+(on?"关闭窗口后联动仍会在后台运行。":"开启后，下次启动龙娘工具时会自动连接。");
+        note.Text="眼镜会显示任务进展和结果摘要，每条最多 30 字。\n"+(on?"关闭窗口后联动仍会在后台运行。":"开启后，下次启动龙娘工具时会自动连接。");
         power.Text=on?"关闭联动":failure!=""?"重新开启联动":"开启眼镜联动";
         pause.Text=paused?"恢复推送":"暂停推送";
         pause.Visible=pause.Enabled=on;

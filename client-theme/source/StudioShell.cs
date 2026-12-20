@@ -67,7 +67,7 @@ sealed partial class DragonStudio
         var label=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         var title=Text("Codex Dragon",16);brandName=title;title.TextWrapping=TextWrapping.NoWrap;
         title.FontFamily=new FontFamily("Segoe UI Semibold");title.Margin=new Thickness(0);
-        var tag=Text("外观中心  ·  2.3",11,true);tag.Margin=new Thickness(0,2,0,0);
+        var tag=Text("外观中心  ·  "+typeof(DragonStudio).Assembly.GetName().Version.ToString(3),11,true);tag.Margin=new Thickness(0,2,0,0);
         label.Children.Add(title);label.Children.Add(tag);brand.Children.Add(label);Add(nav,brand,Dock.Top);
         var toggle=CommandButton(o.DarkStudio?"\uE706":"\uE708",o.DarkStudio?"浅色界面":"深色界面",()=>{o.DarkStudio=!o.DarkStudio;Build(page);});
         toggle.Margin=new Thickness(13,9,13,18);toggle.Background=soft;Add(nav,toggle,Dock.Bottom);
@@ -108,7 +108,7 @@ sealed partial class DragonStudio
         var copy=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(20,0,0,0)};
         var over=Text("A S T R A    /    6.3",10);over.Foreground=B("#F1D49B");over.FontWeight=FontWeights.SemiBold;
         over.Margin=new Thickness(0,0,0,4);copy.Children.Add(over);
-        var film=Text("The Impossible",23);film.FontFamily=new FontFamily("Georgia");film.FontStyle=FontStyles.Italic;
+        var film=Text("First Light",23);film.FontFamily=new FontFamily("Georgia");film.FontStyle=FontStyles.Italic;
         film.FontWeight=FontWeights.Normal;film.Foreground=Brushes.White;film.Margin=new Thickness(0,0,0,9);
         copy.Children.Add(film);
         var playButton=CommandButton("\uE768","预览片头",PlayPreview);playButton.Background=B("#2FFFFFFF");playButton.Foreground=Brushes.White;
@@ -119,10 +119,10 @@ sealed partial class DragonStudio
         frame.SizeChanged+=delegate{
             double w=frame.ActualWidth,h=frame.ActualHeight;
             if(w<1||h<1)return;
-            // Leave the left side of the rising shot clear for the controls.
-            const double cropWidth=.76;
+            // Keep Astra's gaze and outstretched hand above the clouds.
+            const double cropWidth=.92;
             double portion=Math.Min(1,cropWidth*(h/w)*cover.PixelWidth/cover.PixelHeight);
-            art.Viewbox=new Rect(0,Math.Max(0,Math.Min(1-portion,.231-portion*.45)),cropWidth,portion);
+            art.Viewbox=new Rect(0,Math.Max(0,Math.Min(1-portion,.41-portion*.46)),cropWidth,portion);
             film.FontSize=w<388?18:23;
         };
         return new Border{Child=frame,Height=134,Margin=new Thickness(0,0,0,14)};

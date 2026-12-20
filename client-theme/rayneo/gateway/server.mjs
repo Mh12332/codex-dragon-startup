@@ -31,6 +31,7 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
     wire = 1,
     counter = 0;
 
+  let turnHandler;
   const events = [],
     seen = new Set();
   const send = (x) => {
@@ -88,7 +89,9 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
         }
         const card = deck.current;
         if(x.type==="ui.turn" && wire===2){
-          if((x.delta===1 || x.delta===-1) && deck.turn(x.delta)) snapshot();
+          if(x.delta!==1 && x.delta!==-1)return;
+          if(card?.id==="dragon-progress"&&turnHandler?.(x.delta,deck.cards.size===1))return;
+          if(deck.turn(x.delta))snapshot();
           return;
         }
         if (x.type === "ui.applied") {
@@ -174,6 +177,23 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
   }
   return {
     pair: { fp, token, url: "wss://" + ip + ":" + tls.address().port + (voice ? "/voice" : "/ui") },
+    setTurnHandler(fn){turnHandler=fn},
+    hud(layout,data,focus){
+      const id='dragon-progress'
+      if(!deck.templates.list().some(t=>t.name===layout.name&&t.version===layout.version))
+        send(deck.apply({type:'ui.define',layout}).message)
+      const prev=deck.cards.get(id)
+      if(!prev||prev.layout?.version!==layout.version){
+        deck.apply({type:'ui.present',id,title:'Codex Dragon',template:layout.name,version:layout.version,data})
+        snapshot()
+      }else if(focus&&deck.current!==prev){
+        deck.apply({type:'ui.state',id,rev:prev.rev,seq:prev.seq+1,data})
+        deck.select(id);snapshot()
+      }else if(JSON.stringify(data)!==JSON.stringify(prev.data)){
+        const {message}=deck.apply({type:'ui.state',id,rev:prev.rev,seq:prev.seq+1,data})
+        if(message){applied=null;send(message)}
+      }
+    },
     secret,
     cert: keys.cert,
     endpoint: voice ? null : "http://127.0.0.1:" + api.address().port,

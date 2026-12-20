@@ -1,12 +1,16 @@
 {
   "name": "dragon-live",
-  "version": 5,
+  "version": 7,
   "fields": {
     "stage": "string",
     "detail": "string",
     "title": "string",
     "stamp": "string",
-    "visible": "number"
+    "visible": "number",
+    "line1": "string",
+    "line2": "string",
+    "alert": "number",
+    "clock": "string"
   },
   "nodes": [
     {
@@ -261,10 +265,10 @@
     },
     {
       "kind": "text",
-      "x": 365,
+      "x": 232,
       "y": 11,
       "size": 18,
-      "w": 41,
+      "w": 67,
       "bind": "stamp",
       "tone": "muted",
       "when": {
@@ -272,20 +276,6 @@
         "equals": 1
       },
       "align": "right"
-    },
-    {
-      "kind": "text",
-      "x": 331,
-      "y": 11,
-      "w": 65,
-      "align": "right",
-      "size": 18,
-      "bind": "stamp",
-      "tone": "muted",
-      "when": {
-        "bind": "visible",
-        "equals": 0
-      }
     },
     {
       "kind": "path",
@@ -329,6 +319,85 @@
         "bind": "visible",
         "equals": 0
       }
+    },
+    {
+      "kind": "text",
+      "bind": "title",
+      "x": 305,
+      "y": 11,
+      "w": 94,
+      "size": 18,
+      "tone": "muted",
+      "align": "right",
+      "when": {
+        "bind": "visible",
+        "equals": 1
+      }
+    },
+    {
+      "kind": "text",
+      "bind": "title",
+      "x": 383,
+      "y": 11,
+      "w": 91,
+      "size": 18,
+      "tone": "muted",
+      "align": "right",
+      "when": {
+        "bind": "visible",
+        "equals": 2
+      }
+    },
+    {
+      "kind": "text",
+      "bind": "line1",
+      "x": 92,
+      "y": 11,
+      "w": 284,
+      "size": 18,
+      "tone": "normal",
+      "align": "right",
+      "when": {
+        "bind": "visible",
+        "equals": 2
+      }
+    },
+    {
+      "kind": "text",
+      "bind": "line2",
+      "x": 92,
+      "y": 33,
+      "w": 284,
+      "size": 18,
+      "tone": "muted",
+      "align": "right",
+      "when": {
+        "bind": "visible",
+        "equals": 2
+      }
+    },
+    {
+      "kind": "text",
+      "bind": "stage",
+      "x": 380,
+      "y": 33,
+      "w": 94,
+      "size": 18,
+      "tone": "muted",
+      "align": "right",
+      "when": {
+        "bind": "visible",
+        "equals": 2
+      }
+    },
+    {
+      "kind": "text",
+      "x": 19,
+      "y": 11,
+      "w": 66,
+      "size": 18,
+      "bind": "clock",
+      "tone": "muted"
     }
   ]
 }
