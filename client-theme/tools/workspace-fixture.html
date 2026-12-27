@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="UTF-8">
+<title>本地聊天界面回归样例</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:flex;height:100vh;color:var(--color-text-foreground);-webkit-font-smoothing:antialiased;font:14px/1.65 "Microsoft YaHei UI",sans-serif;
+--color-surface:#151522;--color-text-foreground:#efedf8;--muted:#acaec2;--line:#ffffff20;--panel:#232432;--token:#92d8ff;background:var(--color-surface)}
+body.light{--color-surface:#f5f5fb;--color-text-foreground:#29283b;--muted:#686980;--line:#22234224;--panel:white;--token:#03587f}
+svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,[role="button"]{border:0;font:inherit;background:none;color:inherit;cursor:pointer}
+button,.row,header,footer,.tools,.right{display:flex;align-items:center;gap:11px}
+aside{position:relative;display:flex;flex:none;width:280px;background:var(--color-surface);border-right:1px solid var(--line)}
+nav{display:flex;flex-direction:column;flex:1;overflow:auto;padding:12px 11px}
+nav button,nav .row{width:100%;border-radius:9px;height:37px;text-align:left;position:relative;padding:0 13px;flex:none}
+nav [aria-current]{background:var(--line)}
+nav a{color:inherit;text-decoration:none;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.row small{margin-left:auto;color:var(--muted)}
+.folder{font-weight:600}
+.label{margin:21px 13px 6px;font-size:12px;font-weight:bold;color:var(--muted)}
+main{flex:auto;position:relative;min-width:0;overflow:hidden;background:var(--color-surface)}
+header{height:46px;position:absolute;left:0;right:0;top:0;padding:0 22px;z-index:2}
+header strong{font-weight:600}
+.right{margin-left:auto}
+header .right button{font-size:13px;padding:4px 12px;border-radius:9px}
+header .right button:last-child{background:var(--panel);border:1px solid var(--line)}
+.thread-scroll-container{height:100%;overflow-y:auto;scrollbar-width:none;position:relative}
+.turn{max-width:812px;margin:0 auto;padding:78px 30px 210px}
+.bubble{position:relative;overflow:hidden;max-width:80%;width:fit-content;margin-left:auto;border-radius:21px;padding:11px 18px;background:var(--panel);font-size:15px}
+.markdown{font-size:15px;margin-top:32px;line-height:1.85}
+.markdown a{color:inherit}
+h2{margin:0 0 12px;font-size:21px;line-height:1.5}
+p{margin:12px 0}
+blockquote{margin:16px 0;padding:8px 20px;border-left:3px solid var(--line);color:inherit}
+code,pre{font:14px/1.67 Consolas,monospace}
+code{border-radius:6px}
+p code,[data-markdown-copy="inline-code"]{padding:2px 5px;background:var(--line)}
+[data-code-block]{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);margin:20px 0}
+.min-w-0{display:flex;padding:8px 16px;background:var(--line);color:var(--muted);font-size:13px;align-items:center}
+pre{margin:0;padding:16px 19px;overflow:auto}
+pre span{color:var(--token)}
+.tools{margin-top:16px;gap:6px;color:var(--muted);align-items:center}
+.tools button{width:30px;height:30px;justify-content:center}
+.tools svg{width:15px;height:15px}
+[data-thread-scroll-footer]{position:absolute;left:0;bottom:0;width:100%;z-index:3;padding:10px 30px 16px}
+form{max-width:760px;margin:auto}
+[data-composer-surface-variant]{background:var(--panel);border:1px solid var(--line);border-radius:24px;position:relative}
+[data-composer-body]{padding:14px 16px 11px}
+[contenteditable=true]{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow-y:auto;min-height:49px;padding:0 6px;font-size:15px}
+[contenteditable=true]:empty:before{content:attr(data-placeholder);color:var(--muted)}
+footer{gap:4px} footer button{min-width:31px;height:32px;padding:0 7px;gap:6px;font-size:13px;border-radius:10px}
+footer button:last-child{border-radius:99px;background:var(--color-text-foreground);color:var(--color-surface)}
+footer .right{gap:1px}
+.context{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;margin:9px 6px 0}
+.context svg{width:14px;height:14px}
+@media(max-width:1040px){aside{width:226px}.turn{padding:65px 22px 210px}}
+@media(max-width:802px){aside,.wide{display:none}.turn{padding:63px 14px 205px}[data-thread-scroll-footer]{padding:8px 12px}header{padding:0 14px}}
+</style>
+<aside class="app-shell-left-panel"><nav class="sidebar-navigation" data-sidebar-navigation-root>
+  <div data-sidebar-primary-navigation>
+    <button data-sidebar-destination="new" data-sidebar-cycle-item><i data-i="new"></i>新聊天</button>
+    <button data-sidebar-cycle-item><i data-i="search"></i>搜索</button>
+    <button data-sidebar-cycle-item><i data-i="box"></i>插件</button>
+  </div>
+  <div data-sidebar-sticky-heading class="label">项目</div>
+  <div class="sidebar-row-focus row folder" role="button" data-sidebar-project-mode="codex" data-sidebar-project-destination="1" data-sidebar-project-drop-zone="project-row" data-app-action-sidebar-project-row data-app-action-sidebar-project-collapsed="false" aria-expanded="true"><i data-i="folder"></i>Astra Studio</div>
+  <div data-sidebar-nav-list>
+    <div data-sidebar-active-conversation="true" style="display:contents"><div class="row" data-sidebar-archive-thread-id="1" data-sidebar-cycle-item data-app-action-sidebar-thread-row data-app-action-sidebar-thread-active="true" data-app-action-sidebar-thread-selected="false" role="group" aria-current="page"><i data-i="chat"></i><a data-interactive-row-link href="#search">修复搜索结果乱序</a><small>刚刚</small></div></div>
+    <div class="row" data-sidebar-cycle-item role="button"><i data-i="chat"></i>优化文件树渲染<small>12 分</small></div>
+    <div class="row" data-sidebar-cycle-item role="button"><i data-i="chat"></i>补充快捷键测试<small>1 小时</small></div>
+  </div>
+  <div class="row folder" role="button" data-sidebar-project-destination="2"><i data-i="folder"></i>组件库</div>
+  <div class="row folder" role="button" data-sidebar-project-destination="3"><i data-i="folder"></i>开发者文档</div>
+  <div data-sidebar-sticky-heading class="label">最近聊天</div>
+  <div data-sidebar-nav-list>
+    <div class="row" data-sidebar-cycle-item role="button"><i data-i="chat"></i>检查构建日志<small>昨天</small></div>
+    <div class="row" data-sidebar-cycle-item role="button"><i data-i="chat"></i>重构主题切换逻辑<small>周四</small></div>
+  </div>
+  <button style="margin-top:auto" data-sidebar-profile aria-haspopup="menu"><i data-i="user"></i>个人设置</button>
+</nav></aside>
+<main data-app-shell-main-surface="default">
+  <header data-page-toolbar><strong>修复搜索结果乱序</strong><i data-i="down"></i><div class="right"><button class="wide"><i data-i="folder"></i>打开<i data-i="down"></i></button><button>分享</button></div></header>
+  <div data-app-shell-fade aria-hidden="true" style="position:absolute;top:0;width:100%;height:68px"></div>
+  <section class="thread-scroll-container" data-mcp-app-scroll-host>
+    <div class="turn" data-turn-key="1">
+      <div class="bubble" data-user-message-bubble="true" data-user-message-has-prompt="true">快速输入文件名时，旧的搜索结果偶尔会覆盖新结果。怎么修？</div>
+      <div data-local-conversation-final-assistant="true"><div class="markdown" data-markdown-text-style="assistant-message">
+        <h2>只显示最后一次搜索的结果</h2>
+        <p>最先发出的请求可能<strong>最后才返回</strong>。如果每个请求都能直接更新列表，就会出现这种回退。</p>
+        <blockquote>从「api」补全到「api.ts」后，即使旧请求更晚返回，也只显示「api.ts」的结果。</blockquote>
+        <h3>用测试复现请求乱序</h3>
+        <ol>
+          <li>在<a href="#tests">文件搜索测试</a>中挂起「api」的请求。</li>
+          <li>搜索「api.ts」，确认列表只显示匹配项。</li>
+          <li>放行第一个请求，检查列表是否保持不变。</li>
+        </ol>
+        <p>用 <span data-markdown-copy="inline-code" dir="ltr" style="font-family:Consolas">revision</span> 记录最新序号，让过期的请求跳过渲染。</p>
+        <div data-code-block="true" data-markdown-copy="code-block"><div class="min-w-0" data-markdown-copy="exclude" contenteditable="false">JavaScript<button class="right"><i data-i="copy"></i>复制</button></div>
+        <div data-code-block-source="true"><pre><code><span>let</span> revision = 0;
+<span>async function</span> search(query) {
+  <span>const</span> id = ++revision;
+  <span>const</span> results = <span>await</span> findFiles(query);
+  <span>if</span> (id === revision) render(results);
+}</code></pre></div></div>
+        <div class="tools"><button aria-label="复制回答"><i data-i="copy"></i></button><button aria-label="赞"><i data-i="like"></i></button><button aria-label="更多"><i data-i="more"></i></button></div>
+      </div></div>
+    </div>
+  </section>
+  <div data-thread-scroll-footer="true"><form data-composer-placement="thread" data-thread-find-composer="true">
+    <div class="ComposerLayoutRoot-x ComposerSurface-x" data-composer-surface-variant="default" data-composer-layout="multiline">
+      <div data-composer-body data-composer-layout="multiline">
+        <div class="ProseMirror" contenteditable="true" data-placeholder="和 Codex 一起工作" spellcheck="false"></div>
+        <footer data-composer-footer-responsive>
+          <button type="button" aria-label="添加" data-composer-navigation-target="add-context" aria-expanded="false"><i data-i="plus"></i></button><button type="button" data-composer-navigation-target="reasoning">GPT-6.3<i data-i="down"></i></button>
+          <button type="button" class="wide">高<i data-i="down"></i></button>
+          <div class="right"><button type="button" aria-label="麦克风"><i data-i="mic"></i></button><button type="button" aria-label="发送"><i data-i="send"></i></button></div>
+        </footer>
+      </div>
+    </div>
+    <div class="context"><i data-i="folder"></i>Astra Studio<i data-i="down"></i><span class="right">本地工作区</span></div>
+  </form></div>
+</main>
+<script>
+const icons={new:"M15 5l4 4M9 15l2-5 7-7q1-1 3 1t0 3l-7 7-5 1zM12 4H6Q3 4 3 7v11q0 3 3 3h11q3 0 3-3v-6",search:"M17 17l5 5M18 10a8 8 0 1 0 -16 0a8 8 0 1 0 16 0",chat:"M4 17l-1 4 5-2h9q4 0 4-4V8q0-4-4-4H7q-4 0-4 4v6z",folder:"M2 18V6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z",box:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10",down:"M7 10l5 5 5-5",copy:"M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2zM15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1",user:"M5 21a7 7 0 0 1 14 0M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0",like:"M6 20H3V10H6L11 3q3-2 3 1v5h6q2 0 1 4l-2 7H6V10",plus:"M4 12h16M12 4v16",mic:"M9 5a3 3 0 1 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 20v2",send:"M12 20V4M5 11l7-7 7 7",more:"M5 12h1M11 12h1M17 12h1"};
+for(const el of document.querySelectorAll("[data-i]"))el.outerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[el.dataset.i]+'"/></svg>';
+</script>

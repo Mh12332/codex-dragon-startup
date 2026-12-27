@@ -1,0 +1,114 @@
+/* The separate thread/home surface owns the finish. Never style a shared
+   editor, embedded comment, card or submit control by a generic class name. */
+:is(
+    :is([data-composer-placement="thread"],[data-composer-placement="home"],
+        [data-thread-scroll-footer="true"],[data-codex-composer-root])
+        :is([data-composer-surface-variant="default"],[data-composer-surface-variant="opaque"]):has([data-composer-body]),
+    .composer-surface-chrome:not([data-composer-surface-variant]) > textarea:only-child
+):not(
+    [data-composer-appearance="discussion"],[data-composer-drag-active],[aria-disabled="true"],[disabled],
+    [data-dot-composer] *,[data-comment-layout] *,[data-composer-request-card] *,[inert] *,[inert],
+    [class*="EmbeddedComposer-"],[data-composer-drag-active] *,
+    [aria-invalid="true"],:has([aria-invalid="true"])
+) {
+    border-radius: var(--dragon-radius);
+    --dragon-box-wire: color-mix(in srgb, var(--dragon-iris) calc(42% * var(--dragon-alpha)), transparent);
+    --dragon-box-halo: color-mix(in srgb, var(--dragon-iris) calc(15% * var(--dragon-alpha)), transparent);
+    --dragon-box-gold: color-mix(in srgb, var(--dragon-metal) calc(68% * var(--dragon-alpha)), transparent);
+    --dragon-box-mist: color-mix(in srgb, var(--dragon-glow) calc(11% * var(--dragon-alpha)), transparent);
+    --dragon-box-shadow: color-mix(in srgb, #0B0824 calc(24% * var(--dragon-alpha)), transparent);
+    --dragon-box-spark: .81;
+    --dragon-box-base: var(--color-surface-elevated-secondary, var(--dragon-base));
+    background-color: color-mix(in srgb, var(--dragon-paper) calc(70% * var(--dragon-alpha)), var(--dragon-box-base));
+    background-image:
+        linear-gradient(95deg, transparent 4%, var(--dragon-box-wire) 24%, transparent 50%, var(--dragon-box-gold) 67%, transparent 92%),
+        radial-gradient(ellipse 65px 18px at 67% 0, var(--dragon-box-mist), transparent),
+        radial-gradient(ellipse 38% 36px at 71% 0, var(--dragon-box-halo), transparent),
+        radial-gradient(ellipse 40% 72px at 0 106%, var(--dragon-box-mist), transparent),
+        radial-gradient(ellipse 27% 82px at 105% 92%, var(--dragon-box-halo), transparent),
+        linear-gradient(114deg, var(--dragon-box-halo), transparent 24% 79%, var(--dragon-box-mist));
+    background-size: 100% 1px, auto, auto, auto, auto, auto;
+    background-repeat: no-repeat;
+    background-position: left top;
+    box-shadow:
+        inset 0 0 0 1px var(--dragon-box-wire),
+        inset 0 2px 0 var(--dragon-box-mist),
+        inset 0 -3px 0 var(--dragon-box-halo),
+        0 2px 3px -1px var(--dragon-box-shadow),
+        0 14px 25px -11px var(--dragon-box-shadow),
+        0 8px 24px -9px var(--dragon-box-halo);
+    &:focus-within {
+        --dragon-box-wire: color-mix(in srgb, var(--dragon-iris) calc(74% * var(--dragon-alpha)), transparent);
+        --dragon-box-halo: color-mix(in srgb, var(--dragon-iris) calc(23% * var(--dragon-alpha)), transparent);
+        --dragon-box-spark: 1;
+    }
+    &[data-composer-layout="multiline"]:focus-within { --dragon-box-mist:var(--dragon-thin); }
+    &:has([data-visible-attachments]):not(:has([data-dictation-view])) {
+        box-shadow: inset 0 0 0 1px var(--dragon-box-wire),inset 0 3px var(--dragon-box-halo),0 6px 18px -8px var(--dragon-box-shadow);
+    }
+    & [data-visible-attachments] :is([data-attachment-chip],[data-composer-file]):not([aria-invalid=true],[role=alert],[data-error],[aria-busy=true],[inert] *) {
+        background-image:linear-gradient(120deg,var(--dragon-thin),transparent);
+        box-shadow:inset 0 0 0 1px var(--dragon-line);
+    }
+    & [data-composer-footer-responsive] button:is([data-testid=send-button],[data-composer-navigation-target=send],[aria-label="发送"],[aria-label="Send"]):enabled:not(
+        [aria-disabled=true],[aria-busy=true],[aria-pressed=true],[aria-expanded=true],:focus-visible,:active,[inert] *,[data-state=open]
+    ) {
+        box-shadow:0 0 0 2px var(--dragon-box-halo),0 4px 12px -4px var(--dragon-box-wire);
+        &:hover {box-shadow:0 0 0 2px var(--dragon-box-wire),0 4px 15px -4px var(--dragon-box-gold);}
+    }
+    /* A single, static vector mask on the positioned shell. All marks stay
+       within the top padding and behind the editable layer. */
+    &[class*="ComposerLayoutRoot-"]:not([data-visible-attachments],[data-dictation-view],:has([data-visible-attachments],[data-dictation-view])) {
+      &::before {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        inset-inline: 8%;
+        height: var(--dragon-trace-height, 13px);
+        top: 0;
+        opacity: calc(var(--dragon-box-spark) * var(--dragon-alpha));
+        background: linear-gradient(90deg, transparent, var(--dragon-iris) 21%, var(--dragon-glow) 37%, var(--dragon-iris) 56%, var(--dragon-metal) 70%, var(--dragon-glow) 80%, transparent);
+        mask: var(--dragon-trace, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 13' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='black'%3E%3Cpath opacity='.62' d='M0 .5H108L126 5.5H275C330 5.5 370 9 433 6.5M464 6.5H488L507 .5H640'/%3E%3Cpath opacity='.43' d='M57 .5H96L114 8.5H155M205 0Q340 13 444 6M455 6Q508 10 604 0'/%3E%3Cpath opacity='.52' d='M327 0L346 4H379M520 0L506 5H536'/%3E%3C/g%3E%3Cpath d='M449 0Q450 5 458 6.5Q450 7 449 13Q448 7 440 6.5Q448 5 449 0M430 4l3 2.5-3 2.5-3-2.5ZM467 4l3 2.5-3 2.5-3-2.5ZM138 2l1 2.5 4 1-4 1-1 3-1-3-4-1 4-1Z'/%3E%3Ccircle cx='155' cy='8.5' r='1.2'/%3E%3Ccircle cx='489' cy='6' r='1.2'/%3E%3C/svg%3E")) center top / 100% 100% no-repeat;
+      }
+      /* Use exactly the same native-state exclusions as the vector trace.
+         Nesting makes this rule more specific than the ordinary mask. */
+      :scope[data-dragon-pixel] &::before {
+          mask:none;
+          background:var(--dragon-detail) left top/var(--dragon-size) repeat-x;
+      }
+    }
+    &:is([data-composer-layout="single-line"],[data-composer-density="compact"]) { --dragon-trace-height: 7px; }
+
+    /* Only paint the shortcuts themselves. The responsive footer can also
+       contain the input, recording UI, or the expansion control. */
+    & button:is([data-composer-navigation-target="model"],[data-composer-navigation-target="reasoning"],[data-composer-navigation-target="add-context"],
+        [data-composer-navigation-target="plugins"],[data-composer-navigation-target="workspace-project"]:hover):enabled:not(
+        [type="submit"],[aria-disabled="true"],[aria-expanded="true"],[aria-pressed="true"],[data-state="open"],
+        [data-composer-navigation-highlight],[data-composer-navigation-selected],[data-composer-navigation-open],
+        [aria-busy="true"],[data-daybreak-animation],[inert] *,[data-dictation-view="waveform"] *,:active,:focus-visible,
+        [data-composer-dropdown-foreground="warning"],:has([data-composer-dropdown-foreground="warning"])
+    ) {
+        border-radius:var(--dragon-rail-radius);
+        background-image: linear-gradient(118deg, var(--dragon-box-halo), transparent 76%);
+        box-shadow: inset 0 0 0 1px var(--dragon-box-halo);
+        &[data-composer-navigation-target="add-context"] {
+            background-image: linear-gradient(145deg, var(--dragon-box-halo), var(--dragon-box-mist));
+            box-shadow: inset 0 0 0 1px var(--dragon-box-wire);
+        }
+        &:hover {
+            background-image: linear-gradient(112deg, var(--dragon-box-halo), var(--dragon-box-mist));
+            box-shadow: inset 0 0 0 1px var(--dragon-box-gold);
+        }
+    }
+}
+
+/* The project strip can sit outside the surface. Tint just the plain folder
+   glyph, leaving labels, status indicators and custom project art intact. */
+:scope [data-composer-utility-bar-scroll-area] button[data-composer-navigation-target="workspace-project"]:enabled:not(
+    [aria-disabled="true"],[aria-expanded="true"],[data-state="open"],[inert] *,:focus-visible,
+    [data-composer-navigation-highlight],[data-composer-navigation-selected],[data-composer-navigation-open],
+    [data-composer-dropdown-foreground="warning"],:has([data-composer-dropdown-foreground="warning"])
+) [data-clear-selector-icon]:not([data-composer-dropdown-icon="surface"]) > svg:only-child {
+    color: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(63% * var(--dragon-alpha)));
+}
+

@@ -10,6 +10,7 @@ sealed class IntroAudio
     {
         internal readonly MediaPlayer Player = new MediaPlayer();
         internal bool Ready;
+        internal double Volume;
     }
 
     readonly Stem[] stems = { new Stem(), new Stem(), new Stem() };
@@ -27,7 +28,7 @@ sealed class IntroAudio
     {
         if (gain <= 0 || !File.Exists(path)) return;
         var p = stem.Player;
-        p.Volume = Math.Min(1.0, gain / 100.0);
+        p.Volume = stem.Volume = Math.Min(1.0, gain / 100.0);
         p.MediaOpened += delegate {
             if (stopped) return;
             stem.Ready = true;
@@ -59,7 +60,8 @@ sealed class IntroAudio
         playhead = elapsed;
         foreach (var stem in stems) {
             if (!stem.Ready) continue;
-            if (Math.Abs(stem.Player.Position.TotalSeconds - elapsed) > .20)
+            // Correct an audible slip without seeking on ordinary frame jitter.
+            if (Math.Abs(stem.Player.Position.TotalSeconds - elapsed) > .10)
                 PlayAt(stem, elapsed);
         }
     }
@@ -69,6 +71,13 @@ sealed class IntroAudio
         if (paused || stopped) return;
         paused = true;
         foreach (var stem in stems) if (stem.Ready) stem.Player.Pause();
+    }
+
+    public void Fade(double factor)
+    {
+        if (stopped) return;
+        foreach (var stem in stems)
+            if (stem.Ready) stem.Player.Volume = stem.Volume * Math.Max(0, Math.Min(1, factor));
     }
 
     public void Resume(double position)

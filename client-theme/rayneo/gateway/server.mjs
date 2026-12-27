@@ -27,11 +27,12 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
     secret = randomBytes(24).toString("hex");
   const deck = new Deck();
   let active = null,
+    connectionId = null,
     applied = null,
     wire = 1,
     counter = 0;
 
-  let turnHandler;
+  let turnHandler, disconnectHandler;
   const events = [],
     seen = new Set();
   const send = (x) => {
@@ -41,6 +42,28 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
     applied = null;
     if (deck.current) send(frame(deck.current));
   };
+  const status = () => ({
+    connected: active?.readyState === 1, wire:active ? wire : null, connectionId,
+    card:deck.current ? frame(deck.current) : null,
+    cards:[...deck.cards.values()].map(({id,title,rev,seq,layout})=>({id,title,rev,seq,template:layout?.name,version:layout?.version})),
+    templates:deck.templates.list().map(({name,version})=>({name,version})), applied, cursor:counter
+  });
+  function clearHud() {
+    // Never evict a reader or another producer's card on pause.
+    const hud=deck.cards.get("dragon-progress");
+    if (hud?.layout?.name !== "dragon-live") return;
+    const {message}=deck.apply({type:"ui.unmount",id:hud.id,rev:hud.rev});
+    if(message){applied=null;send(message);}
+  }
+  function detach() {
+    active=null;
+    connectionId=null;
+    applied=null;
+    // Forget private text before another peer can get a snapshot, even
+    // when the old and new handshakes occur between two status polls.
+    clearHud();
+    disconnectHandler?.();
+  }
   const tls = https.createServer(
     { cert: keys.cert, key: keys.private },
     (_, res) => res.writeHead(404).end(),
@@ -59,7 +82,7 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
     ws.on("close", () => {
       clearTimeout(t);
       mic.stop();
-      if (active === ws) { active = null; applied = null; }
+      if (active === ws) detach();
     });
     ws.on("message", (raw, binary) => {
       let x;
@@ -75,8 +98,11 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
           if (x.wire !== 2 && [...deck.cards.values()].some(c => c.layout || !c.actions.length)) return ws.close(1008,"upgrade rApp");
           wire = x.wire === 2 ? 2 : 1;
           clearTimeout(t);
-          active?.terminate();
+          if (active) { active.terminate(); detach(); }
           active = ws;
+          // Opaque, per-handshake identity. A restarted server must not
+          // accidentally reissue a previous process's connection number.
+          connectionId = randomBytes(16).toString("hex");
           applied = null;
           send({ type: "ready", voice: !!voice });
           if(wire===2) for(const layout of deck.templates.list()) send({type:"ui.define",layout});
@@ -141,9 +167,7 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
           ),
         );
       if (req.method === "GET" && url.pathname === "/status")
-        return reply(200, { connected: active?.readyState === 1, wire:active ? wire : null, card:deck.current ? frame(deck.current) : null,
-          cards:[...deck.cards.values()].map(({id,title,rev,seq,layout})=>({id,title,rev,seq,template:layout?.name,version:layout?.version})),
-          templates:deck.templates.list().map(({name,version})=>({name,version})), applied, cursor: counter });
+        return reply(200, status());
       if (req.method !== "POST" || url.pathname !== "/ui")
         return reply(404, { error: "route" });
       let body = "";
@@ -154,6 +178,11 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
       }
       const x = JSON.parse(body);
       if (x.type !== "ui.define" && body.length > 8192) return reply(413,{error:"size"});
+      // Check immediately before mutating the deck. The peer may have
+      // changed while the local producer was composing or sending a card.
+      const expected = req.headers["x-dragon-connection"];
+      if (expected !== undefined && (expected !== connectionId || active?.readyState !== 1))
+        return reply(409,{error:"connection changed"});
       if (active && wire===1 && (x.type==="ui.present" || x.type==="ui.define" || (x.type==="ui.mount" && x.actions?.length===0)))
         return reply(409,{error:"requires Wire v2 rApp"});
       const {message,card} = deck.apply(x);
@@ -178,6 +207,8 @@ export async function start(ip, port = 7443, localPort = 8769, voice = null) {
   return {
     pair: { fp, token, url: "wss://" + ip + ":" + tls.address().port + (voice ? "/voice" : "/ui") },
     setTurnHandler(fn){turnHandler=fn},
+    setDisconnectHandler(fn){disconnectHandler=fn},
+    status, clearHud,
     hud(layout,data,focus){
       const id='dragon-progress'
       if(!deck.templates.list().some(t=>t.name===layout.name&&t.version===layout.version))

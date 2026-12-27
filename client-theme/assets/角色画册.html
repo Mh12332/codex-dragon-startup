@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>角色画册 · Codex Dragon</title>
+<style>
+:root {
+  --ink: #28273b;
+  --muted: #69677c;
+  --art: #985572;
+  --surface: #fcf5f7;
+  --accent: var(--art);
+  --paper: var(--surface);
+  --head: clamp(62px, 9vh, 90px);
+  --foot: clamp(94px, 13vh, 145px);
+  --serif: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  font: 14px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg,#ffffff94,transparent 60%),var(--paper);
+  transition: background-color .35s;
+}
+button,a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .18s, background .18s, box-shadow .18s, transform .18s;
+}
+button:disabled, a[aria-disabled=true] { opacity: .45; cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+button:active:not(:disabled), a:active { transform: scale(.96) }
+svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+[hidden],.immersive-only { display: none !important }
+.album {
+  width: min(calc(100vw - 148px), max(680px, (100vh - var(--head) - var(--foot)) * 1672 / 941));
+  width: min(calc(100vw - 148px), max(680px, (100dvh - var(--head) - var(--foot)) * 1672 / 941));
+}
+header, .brand, .tools, footer, .caption, .counter, .pages { display: flex; align-items: center }
+header, footer { justify-content: space-between }
+header { height: var(--head) }
+.brand { gap: 11px }
+.brand svg { width: 35px; height: 35px; color: var(--accent) }
+h1, h2, p { margin: 0 }
+h1 { font: 700 20px/1.2 var(--serif); letter-spacing: .14em }
+.brand span {
+  color: var(--muted);
+  letter-spacing: .2em;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 0 0 5px;
+}
+.tools { gap: 4px }
+.tools button,.tools a {
+  height: 37px;
+  min-width: 37px;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tools button:hover:not(:disabled), .tools [aria-pressed=true] { background: #7a72a51a; color: var(--accent) }
+.tools .save { margin-left: 8px; padding: 0 16px; background: var(--accent); color: white }
+.save:hover { box-shadow: 0 3px 12px #34205928; filter: brightness(1.1) }
+.gallery { position: relative }
+.frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1672 / 941;
+  border-radius: 9px;
+  background: #ffffff80;
+  box-shadow: 0 12px 38px -14px #27234421, 0 0 0 1px #29203f0a;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+#art {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+  -webkit-user-drag: none;
+}
+.frame.detail { touch-action: none }
+.detail #art { width: auto; height: auto; cursor: grab }
+.detail #art:active { cursor: grabbing }
+.missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+}
+.missing button { padding: 7px 16px; border: 1px solid currentColor; border-radius: 8px }
+.pages { position: absolute; inset: 0 -64px; pointer-events: none; justify-content: space-between }
+.pages button {
+  pointer-events: auto;
+  width: 44px;
+  height: 44px;
+  background: #ffffffb5;
+  border: 1px solid #302a5014;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.pages svg { width: 22px; height: 22px }
+.pages button:hover { color: var(--accent); background: #fff; box-shadow: 0 4px 15px #1e1d3c12 }
+footer { height: var(--foot); gap: 18px }
+.caption { gap: clamp(14px, 1.6vw, 30px); flex-shrink: 0 }
+.counter { gap: 8px; color: var(--muted); font: 16px Georgia,serif; font-variant-numeric: tabular-nums }
+.counter strong { font-weight: normal; font-size: clamp(32px, 2.7vw, 46px); color: var(--accent) }
+.counter::after { content: ""; width: 1px; height: 35px; background: #27215126; margin-left: 12px }
+.counter i { width: 1px; height: 16px; background: currentColor; transform: skew(-22deg); opacity: .55 }
+h2 { font: bold clamp(21px, 1.65vw, 29px)/1.3 var(--serif); letter-spacing: .09em }
+.meta { color: var(--muted); font-size: 13px; margin-top: 5px; letter-spacing: .025em }
+#dimensions { font-variant-numeric: tabular-nums; font-size: 11px; white-space: nowrap; display:block; margin-top: 1px }
+.strip {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, minmax(0,1fr));
+  width: 70%;
+  max-width: calc(var(--foot) * 9.5);
+  gap: clamp(15px, 1.7vw, 29px);
+}
+.chapter { display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));align-items:center;gap:clamp(7px,.5vw,12px) }
+.chapter strong { grid-column:1/-1;display:flex;align-items:center;gap:9px;color:var(--muted);font:600 12px/1.4 "Microsoft YaHei UI",sans-serif;letter-spacing:.08em }
+.chapter strong::after {content:"";height:1px;flex:auto;background:currentColor;opacity:.25}
+.chapter.current strong {color:var(--accent)}
+.strip button {
+  position: relative;
+  aspect-ratio: 1.24;
+  border-radius: 5px;
+  background: #76719711;
+  color: var(--muted);
+  font-family: Georgia, serif;
+}
+.strip button:hover { transform: translateY(-3px) }
+.strip button[aria-current=true] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--accent) }
+.strip img,.strip canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: right center;
+}
+.strip button:focus-visible { outline-offset: 7px }
+dialog {
+  width: min(440px, 92vw);
+  padding: 20px;
+  color: var(--ink);
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 16px 64px #14102840;
+}
+dialog::backdrop { background: #12101e8c }
+dialog .row { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+dialog strong { font-size: 16px }
+dialog button { color: var(--muted); padding: 7px; border-radius: 6px }
+dialog button:hover { background: var(--paper) }
+dialog img { display: block; width: 100%; max-height: 48vh; object-fit: contain; border-radius: 5px; margin: 12px auto }
+dialog p { line-height: 1.8; font-size: 13px }
+dialog a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
+dialog .shortcut { color: var(--muted) }
+@media(prefers-color-scheme: dark) {
+  :root {--ink:#f7f7fb;--muted:#bbbcd2;--paper:#171925;--accent:#e1c0d4;color-scheme:dark}
+  @supports (color:color-mix(in srgb, red, blue)) {
+    :root {--paper:color-mix(in srgb,#0b1020 87%,var(--art));--accent:color-mix(in srgb,var(--art) 40%,white)}
+  }
+  body {background:linear-gradient(145deg,#ffffff0a,transparent 60%),var(--paper)}
+  .pages button {border-color:#ffffff25;background:#ffffff0b}
+  .pages button:hover {background:#ffffff17}
+  .tools .save { color:#17192a }
+  .counter::after {background:#ffffff35}
+  dialog { background:var(--paper); border:1px solid #ffffff20 }
+}
+@media (forced-colors:active) {
+  .strip button[aria-current=true] {outline:3px solid Highlight;outline-offset:2px}
+}
+@media (hover: none) { .shortcut { display: none } }
+@media (max-width: 1000px), (max-height: 615px) {
+  :root { --head: 56px; --foot: 82px }
+  .album { width: min(calc(100vw - 120px), max(610px, (100vh - var(--head) - var(--foot)) * 1672 / 941)) }
+  .pages { inset-inline: -53px }
+  .pages button { width: 38px; height: 38px }
+  .counter { gap: 6px }
+  .counter::after { margin-left: 4px }
+  .meta { font-size: 12px }
+  .strip { gap: 14px }
+  .strip button { aspect-ratio: 1.2 }
+  .chapter strong {font-size:11px}
+  .chapter {gap:7px}
+}
+@media (max-width: 1420px), (max-height: 840px) {
+  :root { --foot: clamp(89px, 14vh, 118px) }
+  .strip { grid-template-columns:1.32fr 1fr; max-width:680px;gap:11px 19px }
+  .chapter { grid-template-columns:55px repeat(var(--count),minmax(0,1fr));gap:8px }
+  .chapter strong {grid-column:1}
+  .chapter strong::after {display:none}
+  .strip button { aspect-ratio:1.5; max-height:calc((var(--foot) - 32px) * .5); width:100% }
+}
+@media (max-width: 810px), (max-aspect-ratio: 1/1) {
+  :root { --head: 70px }
+  .album { width: calc(100vw - 40px) }
+  .brand span { display: none }
+  .tools button { padding: 0 7px }
+  .pages { inset: auto 0 -65px auto; gap: 8px }
+  .pages button { width: 39px; height: 39px }
+  footer { height: auto; flex-direction: column; align-items: stretch; padding: 0 0 24px; gap: 8px }
+  .caption { height: 90px; padding-right: 90px }
+  .strip { width: 100%; max-width: none; gap: 18px }
+  .strip button { aspect-ratio: 1.4; max-height:none }
+  .chapter { grid-template-columns:repeat(var(--count),minmax(0,1fr)) }
+  .chapter strong {grid-column:1/-1; font-size:13px}
+  .chapter strong::after {display:block}
+}
+@media (max-width: 650px) {
+  .album { width: calc(100vw - 30px) }
+  .brand { gap: 6px }
+  .brand svg { width: 27px; height: 27px }
+  h1 { font-size: 17px; letter-spacing: .07em }
+  .tools { gap: 1px }
+  .tools .save { padding: 0 10px; margin-left: 3px }
+  .tools button span, .save small { display: none }
+  .strip { grid-template-columns: 1fr;gap:14px }
+  .chapter {grid-template-columns:56px repeat(var(--count),minmax(0,1fr));gap:9px}
+  .chapter strong {grid-column:1;font-size:12px}
+  .chapter strong::after { display:none }
+  .strip button { aspect-ratio: 1.3;max-height:76px;width:100% }
+  .caption { gap: 12px }
+  .counter { display: grid; justify-items: center; gap: 1px; font-size: 13px }
+  .counter strong { font-size: 25px }
+  .counter i { width: 24px; height: 1px; transform: none }
+  .counter::after { display: none }
+  .meta { margin-top: 3px }
+  h2 { font-size: 20px }
+}
+@media (max-width:350px){
+  .caption {gap:8px}
+  .meta {font-size:11px;letter-spacing:0}
+  .pages {gap:4px}
+  .pages button {width:35px;height:35px}
+  .tools button{min-width:32px;padding:0 5px}
+  .chapter {gap:7px}
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  :root { --head: 48px; --foot: 0px }
+  .album { width: min(calc(100vw - 112px), max(310px, (100dvh - 48px) * 1672 / 941)) }
+  .brand span, .tools button span, .save small, footer { display: none }
+  .tools .save { padding: 0 8px }
+  .pages { inset: 0 -48px }
+  .frame { border-radius: 4px }
+}
+/* Keep a single, fixed-height shelf as new chapters are added. */
+.strip {
+  display:flex; align-items:center; justify-content:flex-end;
+  min-width:0; flex:1; gap:clamp(12px,1.3vw,21px);
+}
+.strip select {
+  min-width:112px; height:36px; border-radius:8px; color:var(--accent); cursor:pointer;
+  background:var(--paper); font:600 13px "Microsoft YaHei UI",sans-serif; padding-inline:9px;
+  border:1px solid currentColor;
+}
+.strip .chapter { display:none }
+.strip .chapter.current {
+  display:grid; grid-template-columns:repeat(var(--count),minmax(0,1fr));
+  width:min(100%,calc(var(--count) * 88px)); min-width:0; gap:clamp(8px,1vw,16px);
+}
+.strip .chapter strong {display:none}
+.strip button { aspect-ratio:1.33; width:100%; max-height:72px }
+@media(max-width: 810px),(max-aspect-ratio:1/1) {
+  .strip {justify-content:space-between;flex:none}
+  .strip .chapter.current {max-width:calc(100% - 135px)}
+  .strip select {min-width:102px}
+}
+@media(max-width:525px) {
+  .strip {flex-direction:column;align-items:stretch;gap:15px}
+  .strip .chapter.current {width:100%;max-width:none}
+}
+/* Fullscreen keeps only a transient row of controls at the lower edge. */
+.immersive { background: #0e0e13; color: white; transition: none }
+.immersive .album, .immersive .frame { width: 100%; height: 100%; position: fixed; inset: 0 }
+.immersive .frame { border-radius: 0; background: transparent; box-shadow: none; aspect-ratio: auto }
+.immersive .brand, .immersive .pages, .immersive footer, .immersive .tools button span,
+.immersive .save span { display: none }
+.immersive .immersive-only { display: inline-flex !important }
+.immersive header {
+  position: fixed;
+  z-index: 2;
+  bottom: max(18px,env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: #191921db;
+  padding: 6px;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 2px 16px #0001;
+  transition: opacity .24s;
+}
+.immersive .tools { gap: 2px }
+.immersive .tools button, .immersive .tools .save { padding: 0; margin: 0; background: none; color: white }
+.immersive .tools :is(a,button):hover, .immersive .tools [aria-pressed=true] { background: #ffffff26 }
+#now { padding: 0 7px; white-space: nowrap; font-size: 13px }
+.immersive :focus-visible { outline-color: white; outline-offset: 0 }
+.immersive.quiet header { opacity: 0; pointer-events: none }
+.immersive.quiet, .immersive.quiet #art { cursor: none }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important }
+}
+</style>
+</head>
+<body>
+<main class="album">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="currentColor" stroke="none" d="M2 10Q15 13 19 24V35Q14 26 6 25L2 10ZM38 10Q25 13 21 24V35Q26 26 34 25Z"/>
+        <path d="M1 20 4 29Q11 29 16 34M39 20 36 29Q29 29 24 34"/>
+        <path fill="#c69c58" stroke="none" d="M20 1Q21 10 28 11Q21 12 20 20Q19 12 12 11Q19 10 20 1"/>
+      </svg>
+      <h1>角色画册</h1><span>CODEX DRAGON</span>
+    </div>
+    <div class="tools">
+      <button class="immersive-only" data-step="-1" aria-label="上一张" title="上一张（←）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+      <span class="immersive-only" id="now"></span>
+      <button class="immersive-only" data-step="1" aria-label="下一张" title="下一张（→）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button id="zoom" aria-pressed="false" aria-label="原尺寸" aria-keyshortcuts="1" title="原尺寸查看，拖动平移（1）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path id="plus" d="M10 7v6"/></svg><span>原尺寸</span>
+      </button>
+      <button id="full" aria-label="全屏" aria-keyshortcuts="f" title="全屏（F）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span>全屏</span>
+      </button>
+      <a class="save" aria-label="保存原图 PNG" title="保存原图 PNG（按住 Alt 单击直接下载）" download>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>保存<small style="font-size:inherit"> PNG</small></span>
+      </a>
+    </div>
+  </header>
+  <section class="gallery" aria-label="原画">
+    <div class="frame">
+      <img id="art" draggable="false" alt="">
+      <div class="missing" hidden><p></p><button>重新加载</button></div>
+    </div>
+    <div class="pages">
+      <button data-step="-1" aria-label="上一张" aria-keyshortcuts="ArrowLeft" title="上一张（←）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+      <button data-step="1" aria-label="下一张" aria-keyshortcuts="ArrowRight" title="下一张（→）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+  </section>
+  <footer>
+    <div class="caption" aria-live="polite" aria-atomic="true">
+      <div class="counter"><strong></strong><i></i><span></span></div>
+      <div><h2></h2><p class="meta"><span id="character"></span><span id="dimensions"></span></p></div>
+    </div>
+    <nav class="strip" aria-label="作品目录">
+      <select id="chapter" aria-label="作品系列" title="选择系列（PageUp / PageDown）"></select>
+    </nav>
+  </footer>
+</main>
+<dialog aria-labelledby="saveTitle">
+  <div class="row">
+    <strong id="saveTitle">保存 PNG 原图</strong>
+    <button aria-label="关闭" title="关闭（Esc）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+  </div>
+  <img alt="">
+  <p>右键或长按上方图片，选择“图片另存为”。</p>
+  <p class="shortcut">按住 Alt 单击 <a download></a> 可直接下载。</p>
+</dialog>
+<script>
+'use strict';
+const volumes = [
+  ['奇遇放映', 5], ['工作日记', 5],
+  ['漫游手记', 6], ['四季来信', 4], ['角色新作', 4], ['风格特辑', 4]
+];
+const works = [
+  ['pudding','深夜便利店', 'Astra + Codex', '#74508c', '#f8f2fc', '雨夜动画'],
+  ['whale',  '云端列车',   'Codex',         '#365d9e', '#f2f7fe', '幻想动画'],
+  ['friday', '星期五下班', 'Astra',         '#934729', '#fdf5eb', '日常赛璐璐'],
+  ['bug',    'BUG 捕获计划','Codex',        '#294476', '#fff9e5', 'Q 版漫画'],
+  ['soda',   '夏日弹珠汽水','ChatGPT',      '#2f6872', '#f0fbf9', '清透水彩'],
+  ['cat',    '猫与键盘',   'Astra',         '#79582d', '#faf5e9', '治愈日常'],
+  ['office', '龙娘事务所', 'Dragon Studio', '#754235', '#fdf5ef', '群像动画'],
+  ['enter',  '无限回车',   'Astra',         '#a43d21', '#f8f5ee', '平面插画'],
+  ['quest',  '像素冒险家', 'Codex',         '#315396', '#ecf6fa', '像素艺术'],
+  ['roof',   '黄昏天台',   'Astra',         '#944865', '#fbf2f5', '青春动画'],
+  ['coast',  '海风编译',   'Astra',         '#216482', '#edf7fb', '车票与海鸥'],
+  ['radio',  '深夜电台',   'Codex',         '#615599', '#f4f3fb', '夜间广播'],
+  ['mint',   '薄荷缓存',   'ChatGPT',       '#216f5c', '#eef9f5', '薄荷苏打'],
+  ['shuttle','月面漫游',   'Codex',         '#484f9b', '#f2f3fc', '失重小鸭'],
+  ['press',  '油墨工坊',   'GPT Image 2',   '#a24828', '#fcf4ee', '金鱼套色版画'],
+  ['kite',   '风筝信号',   'Astra',         '#8e4866', '#fbf2f6', '燕子风筝'],
+  ['bloom',  '樱下提交',   'Astra',         '#a5436b', '#fcf5f7', '春日淡彩'],
+  ['rain',   '听雨终端',   'Codex',         '#236c69', '#eff7f6', '雨夜赛璐璐'],
+  ['maple',  '枫色来信',   'ChatGPT',       '#9c4b30', '#fcf5ec', '暖色纸版画'],
+  ['snow',   '初雪联调',   'Astra',         '#505c97', '#f1f4fb', '雪夜水彩'],
+  ['desk',   '晨间调试',   'Astra',         '#645399', '#f3f4fa', '晨光赛璐璐'],
+  ['white',  '纸飞机回信', 'ChatGPT',       '#37776e', '#f0f7f5', '薄荷淡彩'],
+  ['codex',  '午夜编译',   'Codex',         '#455b9a', '#f0f2fa', '深蓝夜景'],
+  ['pair',   '构建成功',   'Astra + Codex', '#8b4c68', '#faf3f4', '双人漫绘'],
+  ['manga',  '朱红回车',   'Astra',         '#ab3c2c', '#fbf6ef', '黑白漫画配朱红'],
+  ['pencil', '小鸭调试',   'Codex',         '#8d6235', '#fbf7f1', '彩铅水彩'],
+  ['pixel',  '像素终端',   'Astra',         '#6051a0', '#f5f3fb', '复古像素'],
+  ['tide',   '蓝海龙吟',   'ChatGPT',       '#2b608b', '#f1f6fa', '蓝白木版']
+].map(([key,name,who,accent,paper,style]) => ({file:'astra-'+key+'.png',name,who,accent,paper,style}));
+const $ = selector => document.querySelector(selector);
+const body = document.body, frame = $('.frame'), art = $('#art'), save = $('.save');
+const full = $('#full'), zoom = $('#zoom'), missing = $('.missing');
+const saveDialog = $('dialog'), original = $('dialog a');
+const number = i => String(i + 1).padStart(2, '0');
+let index = 0, detail = false, immersive = false, timer, gesture;
+let x = 0, y = 0;
+
+$('.counter span').textContent=String(works.length);
+const chapterAt=[], starts=[];
+const chapterPicker=$('#chapter');
+const chapters=volumes.map(([name,count],n)=>{
+  chapterPicker.add(new Option(name,n));
+  starts.push(chapterAt.length);
+  for(let i=0;i<count;i++)chapterAt.push(n);
+  const group=document.createElement('div'), heading=document.createElement('strong');
+  group.className='chapter';
+  group.style.setProperty('--count',count);
+  group.title='切换章节（PageUp / PageDown）';
+  group.setAttribute('role','group');
+  group.setAttribute('aria-label',name);
+  heading.textContent=name;
+  group.append(heading);
+  $('.strip').append(group);
+  return group;
+});
+chapterPicker.onchange = () => show(starts[chapterPicker.selectedIndex]);
+// Render only the current chapter. At most two previews are decoding even
+// when rapidly paging across chapters. Cache just the small canvases.
+let active = 0;
+function nextPreview() {
+  if(active>=2) return;
+  const i=thumbs.findIndex((button,n)=>chapterAt[n]===chapterAt[index]&&button.querySelector('img:not([src])'));
+  if(i<0) return;
+  const thumb=thumbs[i].querySelector('img');
+  active++;
+  const advance = () => {
+    thumb.removeEventListener('load',advance);
+    thumb.removeEventListener('error',advance);
+    active--;
+    nextPreview();
+  };
+  thumb.addEventListener('error',advance);
+  thumb.addEventListener('load',advance);
+  thumb.src = works[i].file;
+}
+const thumbs = works.map((work, i) => {
+  const button = document.createElement('button');
+  button.textContent = number(i);
+  button.title = [number(i), work.name, work.who, work.style].filter(Boolean).join(' · ');
+  button.setAttribute('aria-label', button.title);
+  const thumb = new Image();
+  thumb.alt = '';
+  thumb.draggable = false;
+  thumb.onerror = () => { thumb.hidden = true; };
+  thumb.onload = () => {
+    // Downsample once in memory to keep fine lines clear in the small previews.
+    const preview = document.createElement('canvas');
+    const ctx = preview.getContext('2d');
+    if (!ctx) return;
+    preview.width = 288;
+    preview.height = Math.round(288 * thumb.naturalHeight / thumb.naturalWidth);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(thumb,0,0,preview.width,preview.height);
+    thumb.replaceWith(preview);
+  };
+  thumb.decoding = 'async';
+  thumb.fetchPriority = 'low';
+  button.append(thumb);
+  button.onclick = () => show(i);
+  chapters[chapterAt[i]].append(button);
+  return button;
+});
+
+function show(i) {
+  index = (i + works.length) % works.length;
+  const work = works[index];
+  gesture = null;
+  setDetail(false);
+  document.documentElement.style.setProperty('--surface',work.paper);
+  document.documentElement.style.setProperty('--art',work.accent);
+  chapters.forEach((group,n)=>group.classList.toggle('current',n===chapterAt[index]));
+  chapterPicker.selectedIndex=chapterAt[index];
+  $('h2').textContent = work.name;
+  $('#character').textContent = [work.who,work.style].filter(Boolean).join(' · ');
+  $('.counter strong').textContent = number(index);
+  $('#now').textContent = number(index) + '  ' + work.name;
+  $('#dimensions').textContent = '';
+  thumbs.forEach((button,n) => button.setAttribute('aria-current',String(n === index)));
+  missing.hidden = true;
+  save.removeAttribute('href');
+  save.setAttribute('aria-disabled','true');
+  zoom.disabled = true;
+  art.alt = work.name + ' · ' + work.who + ' · ' + work.style;
+  art.hidden = true;
+  art.src = work.file;
+  nextPreview();nextPreview();
+}
+art.onload = () => {
+  const work = works[index];
+  art.hidden = false;
+  zoom.disabled = false;
+  save.href = work.file;
+  save.download = work.file;
+  save.removeAttribute('aria-disabled');
+  $('#dimensions').textContent = art.naturalWidth + ' × ' + art.naturalHeight;
+  const thumb = thumbs[index].querySelector('img');
+  if (thumb?.hidden) { thumb.hidden = false; thumb.src = work.file; }
+};
+art.onerror = () => {
+  missing.hidden = false;
+  $('.missing p').textContent = '无法读取同目录下的 ' + works[index].file;
+};
+$('.missing button').onclick = () => show(index);
+// Chromium may open a file: download link in the current tab on a plain click.
+// Keep the album open and offer native image saving and Alt-click instead.
+save.onclick = e => {
+  if (location.protocol !== 'file:' || e.altKey || !save.hasAttribute('href')) return;
+  e.preventDefault();
+  const work = works[index];
+  $('dialog img').src = work.file;
+  $('dialog img').alt = work.name;
+  original.href = work.file;
+  original.download = original.textContent = work.file;
+  saveDialog.showModal();
+};
+$('dialog button').onclick = () => saveDialog.close();
+saveDialog.onclick = e => {
+  const r = saveDialog.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) saveDialog.close();
+};
+saveDialog.onclose = () => { $('dialog img').removeAttribute('src'); wake(); };
+document.querySelectorAll('[data-step]').forEach(button => {
+  button.onclick = () => show(index + Number(button.dataset.step));
+});
+
+// Keep the point under the pointer in place as the image opens at native size.
+function pan(left, top) {
+  const limit = (position, space) => space >= 0 ? space / 2 : Math.max(space, Math.min(0,position));
+  x = Math.round(limit(left,frame.clientWidth - art.naturalWidth));
+  y = Math.round(limit(top,frame.clientHeight - art.naturalHeight));
+  art.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+}
+function setDetail(on, point) {
+  if (on && zoom.disabled) return;
+  detail = on;
+  frame.classList.toggle('detail',on);
+  zoom.setAttribute('aria-pressed',String(on));
+  zoom.setAttribute('aria-label',$('#zoom span').textContent = on ? '适应窗口' : '原尺寸');
+  zoom.title = on ? '适应窗口（1）' : '原尺寸查看，拖动平移（1）';
+  $('#plus').style.display = on ? 'none' : '';
+  if (!on) { art.style.transform = ''; return; }
+  const rect = frame.getBoundingClientRect();
+  const scale = Math.min(rect.width / art.naturalWidth, rect.height / art.naturalHeight);
+  const shift = (position, center) => (position - center) * (1 - 1 / scale);
+  pan((rect.width - art.naturalWidth)/2 + (point ? shift(point.clientX,rect.left+rect.width/2) : 0),
+      (rect.height - art.naturalHeight)/2 + (point ? shift(point.clientY,rect.top+rect.height/2) : 0));
+}
+zoom.onclick = () => setDetail(!detail);
+window.addEventListener('resize', () => { if (detail) pan(x,y); });
+frame.onpointerdown = e => {
+  if (!e.isPrimary || e.button !== 0 || e.target !== art) return;
+  frame.setPointerCapture(e.pointerId);
+  gesture = {id:e.pointerId, startX:e.clientX, startY:e.clientY, x, y, moved:false};
+};
+frame.onpointermove = e => {
+  if (gesture?.id !== e.pointerId) return;
+  const dx = e.clientX - gesture.startX, dy = e.clientY - gesture.startY;
+  if (Math.hypot(dx,dy) > 6) gesture.moved = true;
+  if (detail && gesture.moved) pan(gesture.x + dx,gesture.y + dy);
+};
+frame.onpointerup = e => {
+  if (gesture?.id !== e.pointerId) return;
+  const dx = e.clientX - gesture.startX, dy = e.clientY - gesture.startY;
+  if (!gesture.moved) setDetail(!detail,e);
+  else if (!detail && Math.abs(dx) > Math.max(42,Math.abs(dy)*1.5)) show(index + (dx < 0 ? 1 : -1));
+  gesture = null;
+};
+frame.onpointercancel = () => { gesture = null; };
+
+function wake() {
+  if (!immersive) return;
+  body.classList.remove('quiet');
+  clearTimeout(timer);
+  timer = setTimeout(() => body.classList.add('quiet'), 2200);
+}
+function displayMode(active) {
+  immersive = active;
+  clearTimeout(timer);
+  body.classList.remove('quiet');
+  body.classList.toggle('immersive',active);
+  setDetail(false);
+  const label = active ? '退出全屏' : '全屏';
+  full.title = label + '（F）';
+  full.setAttribute('aria-label',label);
+  $('#full span').textContent = label;
+  $('#full path').setAttribute('d',active ? 'M9 4v5H4m11-5v5h5M4 15h5v5m11-5h-5v5' : 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5');
+  wake();
+}
+async function toggleFull() {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  if (immersive) return displayMode(false);
+  try { await document.documentElement.requestFullscreen(); }
+  catch { displayMode(true); } // Fill the tab if native fullscreen is unavailable.
+}
+full.onclick = toggleFull;
+document.addEventListener('fullscreenchange', () => displayMode(!!document.fullscreenElement));
+document.addEventListener('pointermove',wake);
+document.addEventListener('pointerdown',wake);
+document.addEventListener('focusin',wake);
+document.addEventListener('keydown', e => {
+  if (saveDialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target===chapterPicker) return;
+  switch (e.key.toLowerCase()) {
+    case 'arrowleft': show(index - 1); break;
+    case 'arrowright': show(index + 1); break;
+    case 'home': show(0); break;
+    case 'pageup': show(starts[(chapterAt[index]+starts.length-1)%starts.length]); break;
+    case 'pagedown': show(starts[(chapterAt[index]+1)%starts.length]); break;
+    case 'end': show(works.length - 1); break;
+    case '1': if (!e.repeat) setDetail(!detail); break;
+    case 'f': if (!e.repeat) toggleFull(); break;
+    case 'escape': if (immersive) toggleFull(); else setDetail(false); break;
+    case 'tab': wake(); return;
+    default: return;
+  }
+  e.preventDefault();
+});
+show(0);
+</script>
+</body>
+</html>

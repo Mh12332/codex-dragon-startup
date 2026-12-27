@@ -9,39 +9,6 @@ using System.Windows.Media.Imaging;
 
 sealed partial class DragonStudio
 {
-    readonly BitmapSource[] thumbnails=new BitmapSource[3];
-    void Preset(string title,string caption,string preset)
-    {
-        var button=Btn("",()=>ResetVisual(preset));
-        button.Padding=new Thickness(7);
-        button.Margin=new Thickness(0,3,1,3);
-        button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        var row=new DockPanel();
-        int i=preset=="astra"?2:preset=="portrait"?1:0;
-        var path=i==2?DragonContext.AstraPath:i==0?DragonContext.StillPath:DragonContext.PortraitPath;
-        if(thumbnails[i]==null && File.Exists(path))
-        {
-            try {
-                var source=new BitmapImage();
-                source.BeginInit();source.CacheOption=BitmapCacheOption.OnLoad;
-                using(var stream=ThemeFile.PreviewStream(path)){
-                    source.StreamSource=stream;source.DecodePixelWidth=360;source.EndInit();
-                }
-                source.Freeze();thumbnails[i]=source;
-            } catch(IOException){} catch(NotSupportedException){}
-        }
-        var art=new ImageBrush(thumbnails[i]) {Stretch=Stretch.UniformToFill,AlignmentX=AlignmentX.Right};
-        if(preset=="eye")art.Viewbox=new Rect(.5,.12,.46,.52);
-        Add(row,new Border {Width=76,Height=46,Background=art,CornerRadius=new CornerRadius(5),
-            Opacity=preset=="soft"?.45:1,Margin=new Thickness(0,0,12,0)},Dock.Left);
-        var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-        var name=Text(title,14);name.FontWeight=FontWeights.SemiBold;name.Margin=new Thickness(0,0,0,3);
-        var help=Text(caption,11,true);help.Margin=new Thickness();
-        labels.Children.Add(name);labels.Children.Add(help);row.Children.Add(labels);
-        System.Windows.Automation.AutomationProperties.SetName(button,title);
-        button.Content=row;settings.Children.Add(button);
-    }
-
     void BuildColors()
     {
         if(colors.Error!=null)
@@ -101,6 +68,7 @@ sealed partial class DragonStudio
         bool correcting=false;
         input.TextChanged+=delegate {
             if(correcting)return;
+            comparing=false;
             string hex=input.Text.Trim();
             if(!Regex.IsMatch(hex,@"^#?[0-9A-Fa-f]{6}$"))
             {

@@ -1,0 +1,212 @@
+/* Keep the client's user-selected background/foreground pair and temporary
+   message border. The pearl finish only paints over the existing surface. */
+[data-user-message-bubble]:not([class*="dotMessage-"], [class*="otherUserMessage-"]) {
+    border-radius:var(--dragon-radius);
+    background-image:
+        linear-gradient(90deg, transparent,
+            color-mix(in srgb, var(--dragon-glow) calc(100% * var(--dragon-alpha)), transparent) 30%,
+            color-mix(in srgb, var(--dragon-metal) calc(100% * var(--dragon-alpha)), transparent) 68%, transparent),
+        radial-gradient(ellipse 12rem 5rem at 103% -10%,
+            color-mix(in srgb, var(--dragon-metal) calc(17% * var(--dragon-alpha)), transparent), transparent),
+        linear-gradient(115deg,
+            color-mix(in srgb, var(--dragon-iris) calc(18% * var(--dragon-alpha)), transparent),
+            color-mix(in srgb, var(--dragon-iris) calc(7% * var(--dragon-alpha)), transparent) 55%,
+            color-mix(in srgb, var(--dragon-glow) calc(12% * var(--dragon-alpha)), transparent));
+    background-position: right 8% top 0, center, center;
+    background-size: min(46%, 9rem) 2px, 100% 100%, 100% 100%;
+    background-repeat: no-repeat;
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--dragon-iris) calc(29% * var(--dragon-alpha)), transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--dragon-metal) calc(34% * var(--dragon-alpha)), transparent),
+        0 5px 16px -9px color-mix(in srgb, var(--dragon-iris) calc(34% * var(--dragon-alpha)), transparent);
+}
+
+@scope ([data-markdown-text-style="assistant-message"]:not([data-markdown-text-tone="user-message"], [data-markdown-text-tone="tertiary"])) to
+    (:is([data-markdown-text-tone="user-message"], [data-user-message-bubble], [data-code-block-source],
+         [data-code-block-preview], [data-code-block-preview-pane], [data-oai-writing-block-surface],
+         [data-codex-inline-data-chart], [data-gallery], [data-markdown-image-gallery], [data-markdown-image-grid],
+         [role="button"], button, [role="tooltip"], [data-composer-markdown], pre, math, .katex)) {
+    :scope {
+        --dragon-mark: color-mix(in srgb, var(--dragon-iris) calc(25% * var(--dragon-alpha)), transparent);
+        --dragon-wash: color-mix(in srgb, var(--dragon-iris) calc(10% * var(--dragon-alpha)), transparent);
+        --dragon-gilt: color-mix(in srgb, var(--dragon-metal) calc(26% * var(--dragon-alpha)), transparent);
+        --dragon-strong: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(26% * var(--dragon-alpha)));
+    }
+
+    :scope > :is(h1,h2,h3) {
+        color: var(--dragon-strong);
+        background: linear-gradient(90deg, var(--dragon-gilt), var(--dragon-mark) 48%, transparent)
+                    left bottom / min(12em, 75%) 1px no-repeat;
+    }
+    :scope > h3 { background-size: min(8em, 58%) 1px; }
+    :scope > :is(h1,h2,h3):dir(rtl) {
+        background-position: right bottom;
+        background-image: linear-gradient(-90deg, var(--dragon-gilt), var(--dragon-mark) 48%, transparent);
+    }
+
+    /* The zero-width margin box scrolls with its line, even in static
+       scroll hosts. Do not turn message nodes into positioning contexts. */
+    @media (min-width: 860px) {
+        :scope > :is(h1,h2,h3)::before,
+        :scope > p:first-child:not(:empty)::before {
+            content: "";
+            float: inline-start;
+            pointer-events: none;
+            margin-inline-start: -14px;
+            margin-inline-end: 5px;
+            margin-block-start: calc(.5lh - 6px);
+            width: 9px;
+            height: 12px;
+            clip-path: var(--dragon-symbol, polygon(50% 0, 62% 34%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 34%));
+            background: linear-gradient(152deg, var(--dragon-metal) 16%, var(--dragon-iris) 80%);
+            opacity: var(--dragon-alpha);
+        }
+        @container (width < 510px) {
+            :scope > :is(h1,h2,h3)::before,
+            :scope > p:first-child:not(:empty)::before { content: none; }
+        }
+    }
+
+    :is(p, li) > strong {
+        color: var(--dragon-strong);
+        background: linear-gradient(transparent 78%, var(--dragon-wash) 78%);
+    }
+    :is(ul,ol):not([data-markdown-task-list]) > li::marker {
+        color: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(62% * var(--dragon-alpha)));
+    }
+
+    /* A reading guide for a single simple list row. Leave task lists,
+       multi-paragraph answers and embedded blocks to their native renderer. */
+    :scope > :is(ul,ol):not([data-markdown-task-list]) > li:not(
+        [data-tone],[data-checked],[role],[aria-selected],[aria-disabled],[style*="background"]
+    ) {
+        @media (hover:hover) {
+            &:hover:not(:has(ul,ol,pre,table,blockquote,[data-code-block],button,input,p+p)) {
+                background-image: linear-gradient(90deg, var(--dragon-wash), transparent 89%);
+                &:dir(rtl) { background-image: linear-gradient(-90deg, var(--dragon-wash), transparent 89%); }
+            }
+        }
+        &:focus-within:not(:has(ul,ol,pre,table,blockquote,[data-code-block],button,input,p+p)) {
+            background-image: linear-gradient(transparent 80%, var(--dragon-wash));
+        }
+    }
+
+    :is(p,li,td,th,h1,h2,h3) a[href]:not([data-markdown-file-preview], [data-tone], [data-layout], [aria-disabled="true"]) {
+        color: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(40% * var(--dragon-alpha)));
+        text-decoration-color: var(--dragon-mark);
+        text-underline-offset: .17em;
+    }
+    :is(p,li,td,th,h1,h2,h3) a[href]:not([data-markdown-file-preview], [data-tone], [data-layout], [aria-disabled="true"]):is(:hover,:focus-visible) {
+        text-decoration: underline;
+        text-decoration-color: var(--dragon-glow);
+    }
+
+    [data-markdown-copy="inline-code"], :is(p,li,td,th) > code {
+        color: color-mix(in srgb, var(--dragon-ink), var(--dragon-glow) calc(38% * var(--dragon-alpha)));
+        background: var(--dragon-wash);
+        box-shadow: inset 0 0 0 1px var(--dragon-mark);
+        border-radius: 5px;
+    }
+
+    blockquote {
+        border-start-end-radius: var(--dragon-rail-radius);
+        border-inline-start-color: color-mix(in srgb, var(--dragon-iris) calc(60% * var(--dragon-alpha)), transparent);
+        background-image:
+            linear-gradient(90deg, var(--dragon-mark), transparent 85%),
+            linear-gradient(108deg, var(--dragon-wash), transparent 86%);
+        background-position: left bottom, left center;
+        background-size: 100% 1px, 100% 100%;
+        background-repeat: no-repeat;
+        border-start-end-radius: 10px;
+        border-end-end-radius: 10px;
+        &:dir(rtl) {
+            background-image:
+                linear-gradient(-90deg, var(--dragon-mark), transparent 85%),
+                linear-gradient(-108deg, var(--dragon-wash), transparent 86%);
+        }
+    }
+    blockquote::after {
+        background-image: linear-gradient(var(--dragon-metal), var(--dragon-iris));
+        opacity: var(--dragon-alpha);
+    }
+
+    hr {
+        border-image: linear-gradient(90deg, transparent, var(--dragon-mark) 28%, var(--dragon-gilt),
+            var(--dragon-mark) 72%, transparent) 1;
+    }
+    [data-markdown-table] th {
+        box-shadow: inset 0 -1px var(--dragon-key);
+        color: var(--dragon-strong);
+        background-image: linear-gradient(95deg, var(--dragon-mark), var(--dragon-gilt)),
+                          linear-gradient(transparent, var(--dragon-wash));
+        background-position: left bottom, center;
+        background-size: 100% 1px, 100% 100%;
+        background-repeat: no-repeat;
+        border-bottom-color: var(--dragon-mark);
+    }
+    [data-markdown-table] td {
+        border-bottom-color: var(--dragon-wash);
+    }
+    /* Distinguish active rows in wide comparisons, with an extra cell cue.
+       Row shadows stay inside the cells and don't affect table geometry. */
+    [data-markdown-table] tbody > tr:not([data-tone],[aria-selected],[aria-disabled],[data-state],[style*="background"]) {
+        &:nth-child(even) {
+            background-color: color-mix(in srgb, var(--dragon-iris) calc(4% * var(--dragon-alpha)), transparent);
+        }
+        &:focus-within {
+            background-color: var(--dragon-wash);
+        }
+        & > td:focus-within:not([data-tone],[aria-selected],[aria-disabled]) {
+            box-shadow: inset 0 -2px var(--dragon-mark);
+        }
+        @media (hover: hover) {
+            &:hover { background-color: var(--dragon-wash); }
+            & > td:hover:not([data-tone],[aria-selected],[aria-disabled]) {
+                box-shadow: inset 0 -2px var(--dragon-mark);
+            }
+        }
+    }
+
+    /* Preserve the native sticky/opaque background and syntax palette.
+       Only tint the frame and dedicated language/copy row of source blocks. */
+    [data-code-block][data-markdown-copy="code-block"]:not([data-source-visible="false"]) {
+        border-radius:var(--dragon-rail-radius);
+        border-color: color-mix(in srgb, var(--dragon-iris) calc(34% * var(--dragon-alpha)), transparent);
+        box-shadow: 0 9px 25px -17px var(--dragon-mark);
+    }
+    [data-code-block][data-markdown-copy="code-block"]:not([data-source-visible="false"]):focus-within {
+        border-color: color-mix(in srgb, var(--dragon-glow) calc(67% * var(--dragon-alpha)), transparent);
+        box-shadow: 0 6px 20px -12px var(--dragon-mark), 0 0 0 2px var(--dragon-wash);
+    }
+    @media (hover:hover) {
+        [data-code-block][data-markdown-copy="code-block"]:not([data-source-visible="false"]):hover:not(:focus-within) {
+            border-color: color-mix(in srgb, var(--dragon-iris) calc(58% * var(--dragon-alpha)), transparent);
+        }
+    }
+    [data-code-block][data-markdown-copy="code-block"]:not([data-source-visible="false"])
+        > [data-markdown-copy="exclude"]:first-child:not([data-code-block-preview], [class*="FloatingActionBar-"]) {
+        /* The inlay is paint only, with no generated text, margin,
+           blend mode or overlay in the copy and language controls. */
+        color: color-mix(in srgb, var(--dragon-ink) 84%, var(--dragon-base));
+        background-image:
+            linear-gradient(90deg, var(--dragon-mark), var(--dragon-gilt), transparent),
+            linear-gradient(transparent, var(--dragon-gilt), var(--dragon-mark), transparent),
+            linear-gradient(110deg, var(--dragon-wash), transparent 43%, var(--dragon-wash)),
+            linear-gradient(color-mix(in srgb, var(--dragon-paper) calc(84% * var(--dragon-alpha)), transparent) 0 100%);
+        background-position: left bottom, left center, left top, center;
+        background-size: 100% 1px, 3px 91%, 100% 100%, 100% 100%;
+        background-repeat: no-repeat;
+    }
+}
+
+/* Distinguish read-only activity metadata from embedded actions and diffs. */
+:is([data-tool-call-header],[data-file-change-summary],[data-task-progress],[data-testid="tool-call-summary"]):not(
+    [data-tone],[data-error],[role=alert],[aria-invalid=true],[inert] *,[aria-disabled=true],
+    [data-code-block] *,[data-markdown-text-style] *,[contenteditable] *,[data-mcp-app-root] *,button,[role=button]
+) {
+    border-radius:var(--dragon-rail-radius);
+    background:var(--dragon-detail) left bottom/var(--dragon-size) repeat-x,
+        linear-gradient(112deg,var(--dragon-thin),transparent 67%);
+    &:is([aria-busy=true],[data-state=running]) {box-shadow:inset 2px 0 var(--dragon-key);}
+    & :is(progress,[role=progressbar]):not([aria-invalid=true]) {accent-color:var(--dragon-iris);}
+}

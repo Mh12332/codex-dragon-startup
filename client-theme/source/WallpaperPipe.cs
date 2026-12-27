@@ -10,8 +10,16 @@ using System.Threading;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
+internal interface IWallpaperPipe : IDisposable
+{
+    int ClientId { get; }
+    bool Running { get; }
+    Action PageChanged { set; }
+    Dictionary<string,object> Call(string method,object parameters,string session,CancellationToken cancellation);
+}
+
 // Only the two private pipe endpoints are inherited by the launched Store client.
-sealed class WallpaperPipe : IDisposable
+sealed class WallpaperPipe : IWallpaperPipe
 {
     readonly AnonymousPipeServerStream send = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
     readonly AnonymousPipeServerStream receive = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
@@ -20,7 +28,7 @@ sealed class WallpaperPipe : IDisposable
     Process client;
     int sequence;
     public int ClientId {get {return client.Id;}}
-    public Action PageChanged;
+    public Action PageChanged { get; set; }
     public bool Running { get { return client != null && !client.HasExited; } }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -127,16 +135,33 @@ sealed class WallpaperPipe : IDisposable
             if (notify != null) notify();
         }
     }
-    public Dictionary<string,object> Call(string method, object parameters, string session)
+    public Dictionary<string,object> Call(string method, object parameters, string session,CancellationToken cancellation)
     {
+        cancellation.ThrowIfCancellationRequested();
         var request = new Dictionary<string,object> { {"id", ++sequence}, {"method",method}, {"params",parameters ?? new object()} };
         if (session != null) request["sessionId"] = session;
-        var bytes = Encoding.UTF8.GetBytes(json.Serialize(request) + "\0");
+        var bytes = Packet(json.Serialize(request));
+        cancellation.ThrowIfCancellationRequested();
         send.Write(bytes,0,bytes.Length);
+        return AwaitReply(replies,sequence,cancellation);
+    }
+    // Leave the last byte zeroed for the pipe delimiter. Appending a NUL to
+    // the UTF-16 request would copy the entire embedded image a second time.
+    internal static byte[] Packet(string request)
+    {
+        var bytes = new byte[Encoding.UTF8.GetByteCount(request) + 1];
+        Encoding.UTF8.GetBytes(request,0,request.Length,bytes,0);
+        return bytes;
+    }
+    // Interrupt a normal reply wait on shutdown. A late reply from an
+    // interrupted call must not be mistaken for the subsequent cleanup reply.
+    internal static Dictionary<string,object> AwaitReply(BlockingCollection<Dictionary<string,object>> replies,
+        int expected,CancellationToken cancellation)
+    {
         Dictionary<string,object> reply;
-        while (replies.TryTake(out reply,5000))
+        while (replies.TryTake(out reply,5000,cancellation))
         {
-            if (Convert.ToInt32(reply["id"]) != sequence) continue;
+            if (Convert.ToInt32(reply["id"]) != expected) continue;
             if (reply.ContainsKey("error")) throw new InvalidOperationException("页面正在切换，请稍候");
             return (Dictionary<string,object>)reply["result"];
         }

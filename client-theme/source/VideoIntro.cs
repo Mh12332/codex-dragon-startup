@@ -26,7 +26,8 @@ sealed class VideoIntro : Window
     readonly Grid viewport = new Grid { ClipToBounds = true };
     readonly Canvas artwork = new Canvas { IsHitTestVisible = false };
     readonly MatrixTransform camera = new MatrixTransform();
-    readonly IntroOptics optics;
+    readonly string stillImagePath, portraitImagePath;
+    IntroOptics optics;
     readonly System.Windows.Shapes.Path eyeGlint;
     IntroAudio audio;
     readonly Stopwatch loading = new Stopwatch();
@@ -41,6 +42,7 @@ sealed class VideoIntro : Window
     readonly bool preview;
     readonly Action<string> status;
     bool escapeHeld;
+    readonly Func<bool> escapeDown;
     double exitTime, pausedAt = -1, pausedSeconds;
     internal bool Paused { get { return pausedAt >= 0; } }
     internal double PlayedSeconds { get { return playing.Elapsed.TotalSeconds; } }
@@ -56,17 +58,19 @@ sealed class VideoIntro : Window
     public bool Completed { get; private set; }
     public bool OwnerLost { get; private set; }
 
-    public VideoIntro(string path, string portraitPath, string stillPath, IntPtr owner, string mode, string sound, bool preview, Action<string> status, ChatWallpaper.Options settings = null, Func<IntPtr> foreground = null)
+    public VideoIntro(string path, string portraitPath, string stillPath, IntPtr owner, string mode, string sound, bool preview, Action<string> status, ChatWallpaper.Options settings = null, Func<IntPtr> foreground = null, Func<bool> escapeDown = null)
     {
         settings = settings ?? new ChatWallpaper.Options();
         EarliestExit = Math.Min(9,Math.Max(2.8,settings.HoldMs/1000.0));
         this.mode = mode;
         this.preview = preview;
         this.status = status;
-        if (!File.Exists(stillPath)) throw new FileNotFoundException("找不到片头的紫瞳画面", stillPath);
+        stillImagePath = stillPath;
+        portraitImagePath = portraitPath;
         if (mode == "full" && File.Exists(path)) video = new Uri(path);
         this.owner = owner;
         this.foreground = foreground ?? NativeWindowApi.GetForegroundWindow;
+        this.escapeDown = escapeDown ?? EscapeDown;
         if (sound != "mute" && mode == "full")
             audio = new IntroAudio(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets"), sound == "all",settings);
         Title = "Codex 龙娘片头";
@@ -79,20 +83,27 @@ sealed class VideoIntro : Window
             LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close,
             Stretch = Stretch.UniformToFill, IsMuted = true, IsHitTestVisible = false
         };
-        var still = LoadFrame(stillPath);
-        restingFrame = new Image { Source = mode == "full" && File.Exists(portraitPath) ? LoadFrame(portraitPath) : still, Stretch = Stretch.UniformToFill };
+        // The cinema normally never uses either PNG or the fallback optics.
+        // Decode them only for a still intro or after a real playback failure.
+        restingFrame = new Image { Stretch = Stretch.UniformToFill };
         RenderOptions.SetBitmapScalingMode(restingFrame, BitmapScalingMode.Linear);
-        if (mode == "full")
+        if (mode == "full") restingFrame.Visibility = Visibility.Hidden;
+        else
         {
-            optics = new IntroOptics { RefractionImage = still, Visibility = Visibility.Hidden };
-            restingFrame.Visibility = Visibility.Hidden;
-            RenderOptions.SetBitmapScalingMode(optics, BitmapScalingMode.Linear);
+            if(settings.ThemeIntro && !String.IsNullOrWhiteSpace(settings.Image) && !ThemeFile.IsMovie(settings.Image)){
+                try { ThemeFile.Validate(settings.Image);restingFrame.Source=TryLoad(settings.Image,2304); }
+                catch(Exception error){
+                    if(!(error is IOException||error is UnauthorizedAccessException||error is InvalidDataException||
+                       error is ArgumentException||error is NotSupportedException||error is FormatException))throw;
+                }
+            }
+            if(restingFrame.Source==null)restingFrame.Source = TryLoad(stillPath) ?? TryLoad(portraitPath);
+            if (restingFrame.Source == null) throw new IOException("片头静帧不可用，请检查素材。");
         }
         artwork.RenderTransform = camera;
         artwork.Children.Add(restingFrame);
         artwork.Children.Add(player);
         viewport.Children.Add(artwork);
-        if (optics != null) viewport.Children.Add(optics);
         if (mode == "short")
         {
             var glintBrush = new LinearGradientBrush(new GradientStopCollection {
@@ -153,7 +164,7 @@ sealed class VideoIntro : Window
 
     void BeginPlayback()
     {
-        if (IsClosed || IsPlaying) return;
+        if (IsClosed || IsPlaying || stoppedByUserOrTimeout) return;
         startupMs = loading.Elapsed.TotalMilliseconds;
         if (!Paused) playing.Start();
         else if (!fallback) player.Pause();
@@ -164,11 +175,22 @@ sealed class VideoIntro : Window
 
     void UsePortrait()
     {
-        if (IsClosed || fallback || mode != "full") return;
+        if (IsClosed || stoppedByUserOrTimeout || fallback || mode != "full") return;
         fallback = true;
+        var still = TryLoad(stillImagePath);
+        restingFrame.Source = TryLoad(portraitImagePath) ?? still;
+        if (restingFrame.Source == null)
+        {
+            stoppedByUserOrTimeout = true;
+            status("片头视频和静帧均不可用，已跳过");
+            Close();
+            return;
+        }
         if (!preview && readiness == null) readiness = new IntroReadiness(owner);
-        Mute();
-        optics.Visibility = restingFrame.Visibility = Visibility.Visible;
+        optics = new IntroOptics { RefractionImage = still ?? restingFrame.Source };
+        RenderOptions.SetBitmapScalingMode(optics, BitmapScalingMode.Linear);
+        viewport.Children.Add(optics);
+        restingFrame.Visibility = Visibility.Visible;
         camera.Matrix = Matrix.Identity;
         FitArtwork();
         player.Visibility = Visibility.Collapsed;
@@ -190,15 +212,36 @@ sealed class VideoIntro : Window
         audio = null;
     }
 
-    static BitmapSource LoadFrame(string path)
+    static BitmapSource TryLoad(string path,int maximum=0)
     {
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.UriSource = new Uri(path);
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.EndInit();
-        image.Freeze();
-        return image;
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            if(maximum>0){
+                using(var stream=ThemeFile.PreviewStream(path)){
+                    var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
+                    var frame=decoder.Frames[0];
+                    if(frame.PixelWidth>maximum||frame.PixelHeight>maximum){
+                        if(frame.PixelWidth>=frame.PixelHeight)image.DecodePixelWidth=maximum;
+                        else image.DecodePixelHeight=maximum;
+                    }
+                }
+            }
+            image.UriSource = new Uri(path);
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (InvalidOperationException) { return null; }
+        catch (ArgumentException) { return null; }
+        catch (FormatException) { return null; }
+        catch (COMException) { return null; }
     }
 
     public void Open()
@@ -208,7 +251,7 @@ sealed class VideoIntro : Window
         if (IsClosed) return;
         positioned = System.Drawing.Rectangle.Empty;
         Position();
-        escapeHeld = EscapeDown();
+        escapeHeld = escapeDown();
         loading.Start();
         monitor.Start();
         CompositionTarget.Rendering += Render;
@@ -313,6 +356,12 @@ sealed class VideoIntro : Window
             if (clock >= CinemaDuration || elapsed >= CinemaDuration+1.5) Finish();
             return;
         }
+        // The still-image fallback can start before the WAV decoders do.
+        // Anchor late streams to the illustration's pausable clock too.
+        if (audio != null && elapsed >= nextAudioSync) {
+            audio.Sync(elapsed);
+            nextAudioSync = elapsed + .26;
+        }
         if (exitStarted < 0) SetOpacity((byte)Math.Round(255 * IntroOptics.Ease(Math.Min(1, elapsed / .18))));
         if (exitStarted >= 0) exitTime = elapsed - exitStarted;
         if (exitStarted < 0 && elapsed >= EarliestExit && (preview || readiness.IsReady || elapsed >= MaxWaitForWorkspace) && IntroOptics.CanFocus(elapsed))
@@ -334,7 +383,12 @@ sealed class VideoIntro : Window
         var transform = LensAt(artworkBounds, viewport.RenderSize, progress, drift,
             exitStarted < 0 ? driftVelocity : exitDriftVelocity, exitDrift, out iris);
         camera.Matrix = transform;
-        if (exitStarted >= 0) SetOpacity((byte)Math.Round(255 * ExitAlpha(progress)));
+        if (exitStarted >= 0)
+        {
+            double fade = ExitAlpha(progress);
+            SetOpacity((byte)Math.Round(255 * fade));
+            if (audio != null && fade < 1) audio.Fade(fade);
+        }
         optics.DrawFrame(elapsed, progress, iris, artworkBounds, transform);
     }
 
@@ -377,6 +431,13 @@ sealed class VideoIntro : Window
             Skip();
         }
         return IntPtr.Zero;
+    }
+
+    internal bool SkipPreview(IntPtr handle)
+    {
+        if (!preview || IsClosed || handle != owner) return false;
+        Skip();
+        return true;
     }
 
     void Skip()
@@ -443,17 +504,17 @@ sealed class VideoIntro : Window
         {
             pausedSeconds += now - pausedAt;
             pausedAt = -1;
-            escapeHeld = EscapeDown();
+            escapeHeld = escapeDown();
             if (IsPlaying)
             {
                 if (mode == "full" && !fallback) player.Play();
                 playing.Start();
             }
-            if (audio != null) audio.Resume(player.Position.TotalSeconds);
+            if (audio != null) audio.Resume(fallback ? PlayedSeconds : player.Position.TotalSeconds);
             status("已返回工作区，继续播放");
         }
-        bool escape = EscapeDown();
-        if (escape && !escapeHeld && IsPlaying) { Skip(); return; }
+        bool escape = escapeDown();
+        if (escape && !escapeHeld) { Skip(); return; }
         escapeHeld = escape;
         if (!IsPlaying && now - pausedSeconds > 4) UsePortrait();
         else if (now - pausedSeconds > 22) { stoppedByUserOrTimeout = true; status("渲染超时，片头已结束"); Close(); }

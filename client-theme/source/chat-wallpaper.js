@@ -10,10 +10,15 @@
         nativeShade: "data-dragon-native-shade",
         image: "data-dragon-chat-image",
         sidebar: "data-dragon-sidebar-host",
+        composer: "data-dragon-composer",
+        home: "data-dragon-home",
+        messages: "data-dragon-messages",
+        navigation: "data-dragon-navigation",
         sidebarClear: "data-dragon-sidebar-clear",
         floating: "data-dragon-floating-sidebar",
         shared: "data-dragon-wallpaper-shared"
     };
+    const workspaceScopes = [attributes.home, attributes.composer, attributes.messages, attributes.navigation];
     const protectedArea = [
         '[role="dialog"]', 'dialog', '[role="menu"]', '[role="alert"]',
         '.monaco-editor', '.cm-editor', '.xterm', '[data-terminal]',
@@ -37,8 +42,14 @@
         'div[aria-hidden="true"].background-uNUrfY'
     ].join(',');
     const style = document.createElement("style");
+    // Scope the decoration to recognized panes. Never annotate individual
+    // turns or walk their text as tokens arrive. The scope limits also fence
+    // off embedded tools, editors, popovers and interactive rendering surfaces.
+    const panelLimit = `${protectedArea}, [role="tooltip"], [role="listbox"], [role="menuitemcheckbox"],
+        [role="alertdialog"], [popover], [data-radix-popper-content-wrapper], [data-testid="diff-view"],
+        [data-diff-viewer], [data-orbit-message-parts], [data-mcp-app-root], [data-dragon-floating-sidebar] [role=menu]`;
     style.id = "dragon-chat-wallpaper-css";
-    style.textContent = `
+    style.textContent = String.raw`
         [data-dragon-chat-host] { isolation: isolate !important; }
         [data-dragon-chat-positioned] { position: relative !important; }
         [data-dragon-wallpaper-shared] {
@@ -59,7 +70,8 @@
         }
         /* Fade only the scrolled messages beneath an overlapping title. */
         [data-dragon-under-header] {
-            mask-image: linear-gradient(to bottom,transparent max(0px,calc(var(--app-shell-header-height,var(--height-toolbar,46px)) - var(--dragon-thread-offset,0px))),black max(16px,calc(var(--app-shell-header-height,var(--height-toolbar,46px)) + 16px - var(--dragon-thread-offset,0px)))) !important;
+            --dragon-cover-depth: calc(var(--dragon-title-height, var(--app-shell-header-height, var(--height-toolbar, 46px))) - var(--dragon-thread-offset, 0px));
+            mask-image: linear-gradient(to bottom, transparent max(0px, var(--dragon-cover-depth)), black max(16px, calc(var(--dragon-cover-depth) + 16px))) !important;
         }
         [data-dragon-native-shade] {
             opacity: 0 !important;
@@ -106,12 +118,55 @@
         }
         [data-dragon-chat-image] { background-color: var(--color-surface, Canvas) !important; }
         @media (forced-colors: active), print { .dragon-wallpaper-layer { display: none !important; } }
+        @media screen and (forced-colors: none) {
+            .dragon-wallpaper-layer {color:var(--color-surface,Canvas);}
+            [data-dragon-tone] {
+                --dragon-base:var(--color-surface,Canvas);
+                --dragon-ink:var(--color-text-foreground,currentColor);
+                --dragon-paper:color-mix(in srgb,var(--dragon-base) 91%,var(--dragon-iris));
+                --dragon-alpha:1;
+                --dragon-iris:#B7A2FF; --dragon-glow:#F7B998; --dragon-metal:#FFE3AC;
+            }
+            [data-dragon-tone=violet] {--dragon-iris:#B79AFF;--dragon-glow:#CEAAFF;--dragon-metal:#F2E4FF;}
+            [data-dragon-tone=glacier] {--dragon-iris:#77C6FF;--dragon-glow:#4EDEDA;--dragon-metal:#B2FFF1;}
+            [data-dragon-tone=rose] {--dragon-iris:#F39BCE;--dragon-glow:#FF96A4;--dragon-metal:#FFD49E;}
+            [data-dragon-tone][data-dragon-day] {--dragon-iris:#7050BF;--dragon-glow:#B25483;--dragon-metal:#985921;}
+            [data-dragon-tone=violet][data-dragon-day] {--dragon-iris:#7141C3;--dragon-glow:#8261C4;--dragon-metal:#603D92;}
+            [data-dragon-tone=glacier][data-dragon-day] {--dragon-iris:#1E69AB;--dragon-glow:#0E8783;--dragon-metal:#046968;}
+            [data-dragon-tone=rose][data-dragon-day] {--dragon-iris:#B03B7E;--dragon-glow:#BB5A4C;--dragon-metal:#90422D;}
+            [data-dragon-tone=petal] {--dragon-iris:#FFAAC6;--dragon-glow:#FFA1AC;--dragon-metal:#FFE0B3;}
+            [data-dragon-tone=petal][data-dragon-day] {--dragon-iris:#AD3967;--dragon-glow:#BF4B5E;--dragon-metal:#8B502B;}
+            [data-dragon-tone=lagoon] {--dragon-iris:#7FE2CD;--dragon-glow:#64D7CD;--dragon-metal:#B2F8DC;}
+            [data-dragon-tone=lagoon][data-dragon-day] {--dragon-iris:#146F6A;--dragon-glow:#187578;--dragon-metal:#27634C;}
+            [data-dragon-tone=ember] {--dragon-iris:#FFB57F;--dragon-glow:#FFAB5F;--dragon-metal:#FFE89F;}
+            [data-dragon-tone=ember][data-dragon-day] {--dragon-iris:#A9461C;--dragon-glow:#AE5731;--dragon-metal:#875511;}
+            [data-dragon-tone=frost] {--dragon-iris:#AFBDFF;--dragon-glow:#99CAFF;--dragon-metal:#E0F5FF;}
+            [data-dragon-tone=frost][data-dragon-day] {--dragon-iris:#4059A3;--dragon-glow:#38699F;--dragon-metal:#394F85;}
+            [data-dragon-tone][data-dragon-quiet] {--dragon-alpha:.45;}
+            @scope ([data-dragon-messages]) to (:is(${panelLimit}, ${composer}, [contenteditable=true], [data-page-toolbar], [data-app-shell-header], [data-thread-scroll-footer])) {
+                /* dragon:workspace-messages */
+            }
+            @scope ([data-dragon-composer]) to (:is(${panelLimit})) {
+                /* dragon:workspace-composer */
+            }
+            /* dragon:workspace-home */
+            @scope ([data-dragon-navigation]) to (:is(${panelLimit})) {
+                /* dragon:workspace-sidebar */
+            }
+            /* dragon:workspace-motifs */
+            /* dragon:workspace-finishes */
+            #dragon-chat-wallpaper[data-dragon-focused] > div:first-child {opacity:var(--dragon-focus-art) !important;}
+        }
     `;
+    // A shell that deep-clones a pane copies its decoration too. Mark only
+    // this renderer's layers, so an unrelated element with the same ID survives.
+    const layerOwner = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
     function makeLayer(id) {
         const frame = document.createElement("div");
         const art = document.createElement("div");
         const wash = document.createElement("div");
         frame.id = id;
+        frame.dataset.dragonWallpaperOwner = layerOwner;
         frame.className = "dragon-wallpaper-layer";
         frame.setAttribute("aria-hidden", "true");
         frame.append(art, wash);
@@ -122,12 +177,18 @@
     const chatJoin = makeLayer("dragon-chat-wallpaper-top");
     const sideJoin = makeLayer("dragon-sidebar-wallpaper-top");
     // The dock samples only its visible strip from the chat's single decoder.
+    let paintCount=0;
+    const frozen=()=>motion.matches || current?.workspace?.economy===true;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const forcedColors = matchMedia("(forced-colors: active)");
     let player, strip, frameRequest;
+    function stopFrames() {
+        if (frameRequest != null) player?.cancelVideoFrameCallback(frameRequest);
+        frameRequest = null;
+    }
     function clearStrip() {
         if (!strip) return;
-        if (frameRequest != null) player.cancelVideoFrameCallback(frameRequest);
-        frameRequest = null;
+        stopFrames();
         strip.canvas.remove();
         strip = null;
     }
@@ -145,6 +206,7 @@
     }
     function updateStrip(rect, crop, units, bleed) {
         if (!player?.requestVideoFrameCallback || !player.videoWidth || player.error) return;
+        if (strip && !strip.canvas.isConnected) clearStrip();
         if (!strip) {
             const canvas = document.createElement("canvas");
             const ctx = canvas.getContext("2d");
@@ -156,10 +218,13 @@
         const padding = bleed / units;
         const w = (rect.width + 2 * padding) / crop.width;
         const h = (rect.height + 2 * padding) / crop.height;
-        Object.assign(strip, { x: (rect.left - crop.x - padding) / crop.width,
-            y: (rect.top - crop.y - padding) / crop.height, w, h });
+        const x = (rect.left - crop.x - padding) / crop.width;
+        const y = (rect.top - crop.y - padding) / crop.height;
         const width = Math.ceil(Math.min(w * player.videoWidth, rect.width * devicePixelRatio + 2 * bleed));
         const height = Math.ceil(Math.min(h * player.videoHeight, rect.height * devicePixelRatio + 2 * bleed));
+        if (frameRequest != null && strip.x === x && strip.y === y && strip.w === w && strip.h === h &&
+            strip.canvas.width === width && strip.canvas.height === height) return;
+        Object.assign(strip, { x, y, w, h });
         if (strip.canvas.width !== width) strip.canvas.width = width;
         if (strip.canvas.height !== height) strip.canvas.height = height;
         if (frameRequest == null) nextFrame();
@@ -176,11 +241,14 @@
     }
     function playWhenVisible() {
         if (!player) return;
-        if (document.hidden || !chat.frame.isConnected || motion.matches) player.pause();
+        if (document.hidden || !chat.frame.isConnected || frozen() || forcedColors.matches) {
+            stopFrames();
+            player.pause();
+        }
         else if (player.paused && !player.error) player.play().catch(() => {});
     }
     function paintMovie(data, crop, rect, units, bleed) {
-        if (!data.movie || motion.matches) { releaseMovie(); return; }
+        if (!data.movie || frozen()) { releaseMovie(); return; }
         if (!player) {
             player = document.createElement("video");
             player.muted = player.defaultMuted = player.loop = player.playsInline = true;
@@ -216,25 +284,85 @@
     let host, current, requested, queued = 0, measured;
     const styled = new Map();
     const observedSize = new Set();
-    const visible = element => element?.getBoundingClientRect().width > 0 &&
-        element.getBoundingClientRect().height > 0 && getComputedStyle(element).visibility !== "hidden";
+    function visible(element) {
+        const rect = element?.getBoundingClientRect();
+        return rect?.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden";
+    }
     const findHost = element => element?.closest('[data-app-shell-main-surface="default"]') ??
         element?.closest('main, [role="main"]') ??
         element?.closest("[data-app-shell-main-content-layout]");
 
     function unmark(node, attribute) {
         node.removeAttribute(attribute);
-        if(attribute === attributes.scrolled) node.style.removeProperty("--dragon-thread-offset");
+        if(workspaceScopes.includes(attribute)){
+            node.style.removeProperty("--dragon-alpha");
+            for(const key of ["data-dragon-tone","data-dragon-day","data-dragon-quiet","data-dragon-motif","data-dragon-pixel","data-dragon-budget"])node.removeAttribute(key);
+        }
+        if(attribute === attributes.scrolled) {
+            node.style.removeProperty("--dragon-thread-offset");
+            node.style.removeProperty("--dragon-title-height");
+        }
+    }
+    // A suspended page can be duplicated and later activated with the
+    // copied attributes from an earlier configuration. Keep only attributes
+    // that reconcile() still owns. Call only for a layer with our owner ID.
+    function discardCopy(copy){
+        const pane=copy.closest(".app-shell-left-panel") ||
+            copy.closest("[data-dragon-chat-host], [data-dragon-sidebar-host]");
+        copy.remove();
+        if(!pane)return;
+        const names=Object.values(attributes);
+        const marked=names.map(name=>"["+name+"]").join(",");
+        for(const node of [pane,...pane.querySelectorAll(marked)])
+            for(const name of names)if(node.hasAttribute(name)&&!styled.get(name)?.has(node))unmark(node,name);
+    }
+    // Observe focus only while requested. No key events, draft content,
+    // transcript traversal or per-character listeners are involved.
+    // The setting is a percentage of the selected finish. At zero no paint
+    // hooks are installed, but the user can still opt into wallpaper dimming.
+    function decorFactor(studio){
+        const amount=studio?.decorIntensity;
+        return Number.isFinite(amount)?Math.min(100,Math.max(0,amount))*.01:1;
+    }
+    let focusWatch=false, focusBoxes=null;
+    function syncFocus(){
+        const node=document.activeElement;
+        const inEditor=focusWatch && node?.matches?.('[contenteditable=true],textarea') &&
+            (focusBoxes ? focusBoxes.has(node.closest(composer)) : node.closest("[data-dragon-composer]")) && !node.closest(panelLimit);
+        chat.frame.toggleAttribute("data-dragon-focused",!!inEditor);
+    }
+    function watchFocus(enable,boxes=null){
+        focusBoxes=enable&&boxes?new Set(boxes):null;
+        if(focusWatch!==enable){
+            focusWatch=enable;
+            if(enable){
+                document.addEventListener("focusin",syncFocus,true);
+                document.addEventListener("focusout",syncFocus,true);
+            }else{
+                document.removeEventListener("focusin",syncFocus,true);
+                document.removeEventListener("focusout",syncFocus,true);
+                chat.frame.style.removeProperty("--dragon-focus-art");
+            }
+        }
+        if(enable){
+            const opacity=String(current.chat.strength*.0035);
+            if(chat.frame.style.getPropertyValue("--dragon-focus-art")!==opacity)
+                chat.frame.style.setProperty("--dragon-focus-art",opacity);
+        }
+        syncFocus();
     }
     function clearMarks(waitingFor = new Set()) {
+        watchFocus(false);
+        clearHeader();
         stopOrbit();
         releaseMovie();
-        chat.frame.remove();
-        sidebar.frame.remove();
-        chatJoin.frame.remove();
-        sideJoin.frame.remove();
+        for (const layer of [chat, sidebar, chatJoin, sideJoin]) mount(layer, null);
         for (const [attribute, nodes] of styled) for (const node of nodes) unmark(node,attribute);
+        // At teardown also retire hidden copies that were never mounted.
+        if(styled.size)for(const copy of document.querySelectorAll(`.dragon-wallpaper-layer[data-dragon-wallpaper-owner="${layerOwner}"]`))
+            discardCopy(copy);
         styled.clear();
+        if(host)watchTheme();
         host = null;
         measured = null;
         observeSizes(waitingFor);
@@ -252,25 +380,27 @@
     }
 
     function sync() {
+        const began=performance.now();
+        if (queued) cancelAnimationFrame(queued);
         queued = 0;
         if (!current || (!current.chat?.enabled && !current.sidebar?.enabled) ||
-            matchMedia("(forced-colors: active)").matches || isDotPage()) {
+            forcedColors.matches || isDotPage()) {
             clearMarks();
             return { applied: false };
         }
         const transcripts = [...document.querySelectorAll(transcript)];
         const composers = [...document.querySelectorAll(composer)];
         const threads = transcripts.filter(node =>
-            visible(node) && !node.closest(protectedArea) && findHost(node));
+            visible(node) && !node.closest(panelLimit) && findHost(node));
         const boxes = composers.filter(node =>
-            visible(node) && !node.closest(protectedArea) &&
+            visible(node) && !node.closest(panelLimit) &&
             node.querySelector('[contenteditable=true], textarea') && findHost(node));
         const targets = [...new Set([...threads, ...boxes].map(findHost))];
         const candidate = targets.length === 1 ? targets[0] : null;
         if (!candidate || candidate.clientWidth < 240 || candidate.clientHeight < 280) {
             // A cold workspace can already contain the thread at zero width.
             // Keep watching its size even when there is nothing to paint yet.
-            const pending = [...transcripts,...composers].filter(node => !node.closest(protectedArea));
+            const pending = [...transcripts,...composers].filter(node => !node.closest(panelLimit));
             clearMarks(new Set([...pending,...pending.map(findHost)].filter(Boolean)));
             return { applied: false };
         }
@@ -282,7 +412,8 @@
         }
         function clearPath(node) {
             for (let parent = node; parent && parent !== candidate; parent = parent.parentElement) {
-                if (parent.closest(protectedArea)) break;
+                if (parent.closest(panelLimit)) break;
+                if (parent.matches(composer)) continue;
                 if (parent.clientWidth >= candidate.clientWidth * .62 &&
                     parent.clientHeight >= candidate.clientHeight * .45) mark(attributes.clear, parent);
             }
@@ -290,7 +421,7 @@
 
         const chatBounds = candidate.getBoundingClientRect();
         const sides = [...document.querySelectorAll(".app-shell-left-panel")].filter(node =>
-            visible(node) && !node.contains(candidate) && !candidate.contains(node) &&
+            visible(node) && !node.closest(panelLimit) && !node.contains(candidate) && !candidate.contains(node) &&
             node.getBoundingClientRect().right <= chatBounds.left + 12);
         const side = sides.length === 1 ? sides[0] : null;
         const sideBounds = side?.getBoundingClientRect();
@@ -299,8 +430,38 @@
         const shared = current.mode === "shared" && current.chat.enabled && !!(side || flyout);
         const sidePicture = shared ? current.chat : (current.mode === "independent" || current.mode === "orbit" || current.mode === "art") ? current.sidebar : null;
         const sideCandidate = sidePicture?.enabled && !(current.mode === "art" && flyout && sideBounds?.width < 148) ? side : null;
-        const floatingCandidate = flyout;
+        const floatingCandidate = sidePicture?.enabled ? flyout : null;
 
+        // Styling follows the existing artwork switches. A preference alone
+        // must never start the wallpaper pipe, nor change a native-only pane.
+        const studio = current.workspace;
+        const decor=decorFactor(studio);
+        const decorating=studio && studio.mode!=="off" && decor>0;
+        if (decorating) {
+            if(current.chat.enabled){
+                // Color variables belong on the input form, not the whole
+                // workspace. Changing a tint must not restyle the history twice.
+                if(studio.composer)for(const box of boxes){
+                    if(!threads.length){
+                        const home=box.closest('[class~="group/work-home-content"]') ||
+                            box.closest('[class~="group/home-composer-layout"]');
+                        if(home && candidate.contains(home) &&
+                            !box.closest('[inert],[aria-hidden=true],[data-temporary-chat]:not([data-temporary-chat=false])'))
+                            mark(attributes.home,home);
+                    }
+                    const form=box.closest('[data-composer-placement], [data-codex-composer-root], [data-thread-scroll-footer="true"], form');
+                    const root=form && candidate.contains(form) ? form : box.parentElement;
+                    mark(attributes.composer,root && !root.querySelector(transcript) ? root : box);
+                }
+                if(studio.messages)for(const thread of threads)mark(attributes.messages,thread);
+            }
+            if(studio.sidebar && sidePicture?.enabled){
+                if(sideCandidate)mark(attributes.navigation,sideCandidate);
+                if(floatingCandidate)mark(attributes.navigation,floatingCandidate);
+            }
+        }
+
+        let title;
         if (current.chat.enabled) {
             mark(attributes.host, candidate);
             if (shared) mark(attributes.shared, candidate);
@@ -308,7 +469,7 @@
                 candidate.closest("[data-app-shell-main-content-layout]") ?? candidate.parentElement;
             let overlapFade = false;
             for (const shade of shell.querySelectorAll(nativeShade)) {
-                if (shade.closest(protectedArea) || shade.childNodes.length) continue;
+                if (shade.closest(panelLimit) || shade.childNodes.length) continue;
                 const rect = shade.getBoundingClientRect();
                 const overlap = Math.min(rect.right, chatBounds.right) - Math.max(rect.left, chatBounds.left);
                 if (!rect.height || overlap < chatBounds.width * .75) continue;
@@ -328,19 +489,24 @@
             if (candidate.hasAttribute(attributes.positioned) || getComputedStyle(candidate).position === "static") {
                 mark(attributes.positioned, candidate);
             }
+            title = headerTarget(candidate, chatBounds, overlapFade);
             for (const thread of threads) {
                 if (findHost(thread) !== candidate) continue;
                 clearPath(thread);
-                const offset = thread.getBoundingClientRect().top - chatBounds.top;
-                if (overlapFade && offset >= -1 && offset < 40 && !thread.querySelector("[data-page-toolbar], [data-app-shell-fade]")) {
+                const offset = (thread.getBoundingClientRect().top - chatBounds.top) * candidate.clientHeight / chatBounds.height;
+                if (overlapFade && offset >= -1 && offset < (title?.node ? title.height-6 : 40) && !thread.querySelector("[data-page-toolbar], [data-app-shell-fade]")) {
                     mark(attributes.scrolled, thread);
+                    const toolbar = title?.node ? title.height + "px" : "";
+                    if(thread.style.getPropertyValue("--dragon-title-height")!==toolbar)
+                        thread.style.setProperty("--dragon-title-height",toolbar);
                     const px = Math.max(0,offset) + "px";
                     if(thread.style.getPropertyValue("--dragon-thread-offset")!==px)
                         thread.style.setProperty("--dragon-thread-offset",px);
                 }
                 for (const img of thread.querySelectorAll('img:not([aria-hidden="true"])')) {
+                    if(img.closest(panelLimit))continue;
                     const size = img.getBoundingClientRect();
-                    if (!img.closest(protectedArea) && size.width >= 56 && size.height >= 40) {
+                    if (size.width >= 56 && size.height >= 40) {
                         mark(attributes.image, img);
                     }
                 }
@@ -357,7 +523,7 @@
                 mark(attributes.positioned, surface);
             }
             for (const node of sideCandidate.querySelectorAll(dockParts)) {
-                if (node.closest(`${explicitFlyout}, ${protectedArea}, [role="tooltip"], [role="listbox"]`) ||
+                if (node.closest(`${explicitFlyout}, ${panelLimit}`) ||
                     floatingCandidate?.contains(node) || (floatingCandidate && node.contains(floatingCandidate))) continue;
                 const rect = node.getBoundingClientRect();
                 if (rect.width && rect.left >= sideBounds.left - 4 && rect.right <= sideBounds.right + 4) {
@@ -368,12 +534,58 @@
         if (floatingCandidate) mark(attributes.floating, floatingCandidate);
         reconcile(next);
         if (!style.isConnected) document.head.append(style);
+        // A disabled pane can become visible as a suspended deep copy while
+        // its sibling is still active. Retire its artwork on adoption too.
+        if(!current.chat.enabled && candidate.hasAttribute(attributes.host))
+            discardReplacedLayer(chat,candidate);
+        if(!surface && side){
+            const inactive=side.querySelector(":scope > .flex.flex-1.overflow-hidden") || side;
+            if(inactive.hasAttribute(attributes.sidebar))discardReplacedLayer(sidebar,inactive);
+        }
         mount(chat, current.chat.enabled ? candidate : null);
         mount(sidebar, surface);
+        if(decorating){
+            const alpha=decor===1?"":String(+(decor*(studio.mode==="quiet"?.45:1)).toFixed(4));
+            const hue=Object.hasOwn(crowns,current.crown?.hue)?current.crown.hue:"dawn";
+            // Resolve all surface colors before mutating any theme markers.
+            const days=new Map();
+            if(next.has(attributes.composer)||next.has(attributes.messages)||(studio.framing&&current.chat.enabled))days.set(chat.frame,lightSurface(chat.frame));
+            if(next.has(attributes.navigation)){
+                if(sideCandidate)days.set(sidebar.frame,lightSurface(sidebar.frame));
+                if(floatingCandidate)days.set(floatingCandidate,lightSurface(floatingTone,floatingCandidate));
+            }
+            for(const attr of workspaceScopes){
+                const nodes=next.get(attr);
+                if(!nodes)continue;
+                const frame=attr===attributes.navigation ? sidebar.frame : chat.frame;
+                const motif=currentMotif(attr===attributes.navigation?studio.navigationMotif:
+                    attr===attributes.messages?studio.messageMotif:studio.composerMotif);
+                for(const node of nodes){
+                    // A flyout can inherit a different surface than the dock.
+                    const day=days.get(node===floatingCandidate ? node : frame);
+                    if(node.getAttribute("data-dragon-tone")!==hue)node.setAttribute("data-dragon-tone",hue);
+                    if(motif){
+                        if(node.getAttribute("data-dragon-motif")!==motif)node.setAttribute("data-dragon-motif",motif);
+                    }else if(node.hasAttribute("data-dragon-motif"))node.removeAttribute("data-dragon-motif");
+                    node.toggleAttribute("data-dragon-pixel",studio.pixel===true);
+                    node.toggleAttribute("data-dragon-budget",frozen());
+                    node.toggleAttribute("data-dragon-day",!!day);
+                    node.toggleAttribute("data-dragon-quiet",studio.mode==="quiet");
+                    if(node.style.getPropertyValue("--dragon-alpha")!==alpha){
+                        if(alpha)node.style.setProperty("--dragon-alpha",alpha);
+                        else node.style.removeProperty("--dragon-alpha");
+                    }
+                }
+            }
+        }
+        const dimOnly=decor===0 && studio?.mode!=="off" && studio?.composer && current.chat.enabled && boxes.length>0;
+        watchFocus(!!(studio?.focusFade===true && (dimOnly || next.has(attributes.composer))),dimOnly?boxes:null);
         if (!surface || current.mode !== "orbit") stopOrbit();
         if (!shared || !sideCandidate) clearStrip();
+        watchTheme(candidate, surface, floatingCandidate);
         host = candidate;
-        observeSizes(new Set([candidate, side, ...navs].filter(Boolean)));
+        observeSizes(new Set([candidate, side, title?.node, ...navs].filter(Boolean)));
+        paintHeader(title);
         const chatRect = chat.frame.isConnected ? chat.frame.getBoundingClientRect() : candidate.getBoundingClientRect();
         const sideRect = sidebar.frame.isConnected ? sidebar.frame.getBoundingClientRect() : side?.getBoundingClientRect();
         const floatingRect = floatingCandidate?.getBoundingClientRect();
@@ -424,13 +636,18 @@
                 if (sideJoinRect) paint(sideJoin, sidePicture, sideJoinRect, crop, fade);
             }
         }
+        if(studio?.energyMetrics){
+            measured.PaintCount=++paintCount;
+            measured.RenderMs=Math.round(performance.now()-began);
+            measured.Economy=frozen();
+        }
         return { applied: chat.frame.isConnected && !!style.sheet,
             sidebar: (sidebar.frame.isConnected || !!floatingCandidate) && !!style.sheet };
     }
 
     function findFlyout(navs, dock, chatBounds) {
         const visibleNavs = navs.filter(node =>
-            !node.closest(`${protectedArea}, [hidden], [inert], [aria-hidden="true"]`) && visible(node));
+            !node.closest(`${panelLimit}, [hidden], [inert], [aria-hidden="true"]`) && visible(node));
         const standalone = visibleNavs.find(node => node.matches(explicitFlyout));
         if (standalone) return standalone;
         // The compact Windows rail can widen its absolutely positioned navigation without widening the rail.
@@ -463,10 +680,33 @@
             !node.closest(`${protectedArea}, .app-shell-left-panel, [data-app-shell-floating-left-panel], [hidden], [inert], [aria-hidden="true"]`) && visible(node));
     }
 
+    function discardReplacedLayer(layer,target){
+        if(!target || layer.frame.parentElement===target)return;
+        for(let i=target.children.length-1;i>=0;--i){
+            const child=target.children[i];
+            if(child.id===layer.frame.id && child.dataset.dragonWallpaperOwner===layerOwner &&
+                child.classList.contains("dragon-wallpaper-layer") && child.getAttribute("aria-hidden")==="true")
+                discardCopy(child);
+        }
+    }
     function mount(layer, target) {
         if (!target && layer === chat) releaseMovie();
-        if (!target) layer.frame.remove();
-        else if (layer.frame.parentElement !== target) target.prepend(layer.frame);
+        if (!target) {
+            layer.frame.remove();
+            // Detached CSS backgrounds can retain multi-megabyte data URLs.
+            if (layer.data) {
+                layer.art.style.backgroundImage = "";
+                layer.data = null;
+            }
+        }
+        else {
+            if (layer.frame.parentElement !== target) {
+                discardReplacedLayer(layer,target);
+                target.prepend(layer.frame);
+            }
+            if (layer.art.parentNode !== layer.frame) layer.frame.prepend(layer.art);
+            if (layer.wash.parentNode !== layer.frame) layer.frame.append(layer.wash);
+        }
     }
 
     function mountTopJoin(layer, pane, menuEdge, roundedFrame) {
@@ -567,31 +807,213 @@
         };
     }
 
+    // A small, static glass accent below the native toolbar. It shares the
+    // wallpaper's negative stacking context; no hit testing, drag region,
+    // editable field or text node is touched.
+    const crowns = {
+        petal:[["#E577A1","#FFA1AC","#FFE0B3"],["#AD3967","#BF4B5E","#8B502B"]],
+        lagoon:[["#299E94","#64D7CD","#B2F8DC"],["#146F6A","#187578","#27634C"]],
+        ember:[["#D96B3A","#FFAB5F","#FFE89F"],["#A9461C","#AE5731","#875511"]],
+        frost:[["#748FE4","#99CAFF","#E0F5FF"],["#4059A3","#38699F","#394F85"]],
+        dawn:[["#8A70EA","#F7B998","#FFE3AC"],["#7956D3","#BC608D","#9D5B20"]],
+        violet:[["#8E67EE","#CEAAFF","#F2E4FF"],["#7C4DCF","#9178DC","#603D92"]],
+        glacier:[["#4089DB","#4EDEDA","#B2FFF1"],["#1E69AB","#139792","#046968"]],
+        rose:[["#D579B1","#FF96A4","#FFD49E"],["#BC3D85","#BB5A4C","#90422D"]]
+    };
+    // A tiny, decorative metal pin rests on the seam, entirely below the
+    // interactive toolbar. Native titles, drag regions and buttons stay intact.
+    const pins={
+        sakura:"M0 0Q-9-8-2-9L0-7L2-9Q9-8 0 0",ripple:"M0-8Q-11 4 0 7Q11 4 0-8Z",
+        leaf:"M-8 6Q-8-6 8-7Q8 6-8 6L4-4",crystal:"M0-9V9M-3-6L0-3L3-6M-3 6L0 3L3 6",
+        voyage:"M-9 3Q-5-1 0 3T9 3M-6 0L1-8V0ZM4-5L8 0H4Z",
+        radio:"M-9-2V2M-6-5V5M-3-3V3M0-8V8M3-4V4M6-6V6M9-2V2",
+        luna:"M5-6A7 7 0 1 0 6 5A6 6 0 0 1 5-6ZM6-3V2M3.5-.5H8.5",
+        soda:"M1 2A4 4 0 1 0 -7 2A4 4 0 1 0 1 2M8-4A2.6 2.6 0 1 0 2.8-4A2.6 2.6 0 1 0 8-4",
+        koi:"M-9 0Q-3-8 4 0L9-4V4L4 0Q-3 8-9 0ZM-5 0H-4",
+        kite:"M-6-2L0-8L6-2L0 5ZM-6-2H6M0-8V5Q0 8 5 8",
+        paper:"M-9-1L9-7L3 7L-1 1L9-7L-3 5V1Z",pixel:"M-7-5L-2 0L-7 5M1 5H8",
+        classic:"M0-7Q1 0 8 0Q1 0 0 7Q-1 0-8 0Q-1 0 0-7Z"
+    };
+    function pinArt(ctx,id,x,y,paper,tint,metal){
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.globalAlpha=.94;ctx.fillStyle=paper;ctx.strokeStyle=tint;ctx.lineWidth=1;
+        ctx.beginPath();ctx.roundRect(-21,-8,42,16,id==="pixel"?2:8);ctx.fill();ctx.stroke();
+        ctx.scale(.74,.74);ctx.strokeStyle=metal;ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=1.75;
+        const path=new Path2D(pins[id]||pins.classic);
+        const count=id==="sakura"?5:id==="crystal"?3:1;
+        for(let i=0;i<count;i++){ctx.stroke(path);ctx.rotate(Math.PI*(id==="crystal"?1:2)/count);}
+        ctx.restore();
+    }
+    let headerCanvas;
+    function clearHeader() {
+        headerCanvas?.remove();
+        headerCanvas = null;
+    }
+    function headerTarget(candidate, bounds, overlapFade) {
+        const config = current.crown;
+        if(!current.chat.enabled || !config?.level || !["aurora","lunar","line"].includes(config.design)) return;
+        const scale = bounds.height / candidate.clientHeight || 1;
+        // Exclude nested articles, source diffs, search panels and transcripts.
+        for (const node of candidate.querySelectorAll("[data-page-toolbar], [data-app-shell-header], :scope > header, :scope > [role=toolbar]")) {
+            if(node.closest(`${panelLimit}, ${transcript}, ${composer}, article, [hidden], [inert], [aria-hidden=true]`)) continue;
+            const rect = node.getBoundingClientRect();
+            const height = (rect.bottom-bounds.top)/scale;
+            if (rect.width<bounds.width*.61 || Math.abs(rect.top-bounds.top)>12*scale ||
+                rect.height<26*scale || height<32 || height>84 || getComputedStyle(node).visibility==="hidden") continue;
+            return {node,height};
+        }
+        // Versions without a toolbar marker signal the title via the
+        // overlapping native fade. Never invent an edge in a blank document.
+        if(overlapFade) {
+            const rules = getComputedStyle(candidate);
+            const token = rules.getPropertyValue("--app-shell-header-height") || rules.getPropertyValue("--height-toolbar");
+            const px = /px\s*$/.test(token) ? parseFloat(token) : 0;
+            return {height:px>=32 && px<=84 ? px : 46};
+        }
+    }
+    function paintHeader(target) {
+        if(!target || !chat.frame.isConnected) { clearHeader(); return; }
+        const {design,hue,level} = current.crown;
+        if(!headerCanvas) {
+            headerCanvas=document.createElement("canvas");
+            headerCanvas.style.cssText="position:absolute;top:0;left:0;width:100%;color:var(--color-surface, Canvas);pointer-events:none";
+            headerCanvas.addEventListener("contextrestored",()=>{if(headerCanvas){headerCanvas.stamp="";schedule();}});
+        }
+        const canvas=headerCanvas;
+        if(canvas.parentNode!==chat.wash)chat.wash.append(canvas);
+        const w=chat.frame.clientWidth, h=Math.round(target.height);
+        const density=Math.min(2,devicePixelRatio,3840/Math.max(1,w));
+        canvas.style.opacity=Math.min(100,Math.max(0,level))/100;
+        const studio=current.workspace;
+        const motif=studio && studio.mode!=="off" && decorFactor(studio)>0 && w>=540
+            ? (studio.pixel && !studio.headerMotif?"pixel":currentMotif(studio.headerMotif)) : null;
+        // Intensity only affects the composite. Keep the decoration static.
+        const stamp=[w,h,density,design,hue,getComputedStyle(canvas).color,motif].join("|");
+        if(!w || canvas.stamp===stamp)return;
+        canvas.stamp=stamp;
+        canvas.width=Math.ceil(w*density);canvas.height=Math.ceil((h+18)*density);
+        canvas.style.height=(h+18)+"px";
+        const ctx=canvas.getContext("2d");
+        if(!ctx)return;
+        ctx.setTransform(canvas.width/w,0,0,canvas.height/(h+18),0,0);
+        const bright=lightSurface(canvas);
+        const [tint,second,metal]=(Object.hasOwn(crowns,hue)?crowns[hue]:crowns.dawn)[bright?1:0];
+        const dark = bright ? "#5B456E" : "#0C0A20";
+        const edge = h-1.5, offset=design==="lunar" ? .62 : .70;
+        const x=Math.round(w*offset);
+        // Asymmetric ribbon refraction. All detail lies in the bottom edge or
+        // softly behind the title; the top corners remain visually quiet.
+        const wash=(a,b,stops,alpha)=>{
+            const g=ctx.createLinearGradient(0,a,0,b);
+            for(const [p,c] of stops)g.addColorStop(p,c);
+            ctx.globalAlpha=alpha;ctx.fillStyle=g;ctx.fillRect(0,a,w,b-a);
+        };
+        const haze=(cx,y,r,s,c,a)=>{
+            ctx.save();ctx.translate(cx,y);ctx.scale(r,s);light(ctx,0,0,1,c,a);ctx.restore();
+        };
+        const accent=design!=="line";
+        if(accent){
+            ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+            wash(0,h,[[0,tint+"00"],[.62,tint+"21"],[1,tint+"53"]],bright ? .73 : .95);
+            haze(x,h*.95,w*.44,h*.95,second,bright ? .28 : .35);
+            haze(w*.27,h,w*.39,h*1.28,tint,bright ? .23 : .37);
+            ctx.restore();
+            wash(h,h+16,[[0,dark+"4C"],[1,dark+"00"]],bright ? .4 : .6);
+        }
+        const contour=ctx.createLinearGradient(0,0,w,0);
+        for(const [p,c] of [[0,tint+"00"],[.08,tint+"47"],[.32,tint+"D9"],[.53,second+"B1"],[offset,metal],[.91,tint+"85"],[1,tint+"00"]])contour.addColorStop(p,c);
+        ctx.beginPath();ctx.moveTo(0,edge);ctx.lineTo(w,edge);line(ctx,contour,.96);
+        if(motif)pinArt(ctx,motif,w*.53,edge+1,bright?"#f9f9ff":"#171629",tint,metal);
+        if(!accent || w<420) return;
+        ctx.beginPath();ctx.moveTo(w*.08,h-.75);
+        ctx.bezierCurveTo(w*.37,h-1,w*.37,h-20,x,h-4);
+        ctx.bezierCurveTo(w*.82,h+2,w*.85,h-3,w*.93,h-5);
+        line(ctx,contour,.58,.85);
+        ctx.beginPath();ctx.moveTo(w*.13,h-8);
+        ctx.bezierCurveTo(w*.32,h+2,w*.50,h-1,x,h-4);
+        ctx.bezierCurveTo(w*.78,h-6,w*.82,h-5,w*.93,h-2);
+        line(ctx,contour,.63,.8);
+        if(design==="lunar"){
+            ctx.beginPath();ctx.moveTo(w*.32,h-1);
+            ctx.bezierCurveTo(w*.56,h-5,w*.61,h-17,w*.77,h-2);line(ctx,contour,.51,.8);
+            // Fine calibration ticks run only along the bottom seam.
+            ctx.beginPath();
+            for(let i=-8;i<=8;i++)if(i){
+                const u=x+i*9;
+                ctx.moveTo(u,edge);ctx.lineTo(u,edge-(i%4 ? 2.4 : 4.4));
+            }
+            line(ctx,metal,.55,.75);
+        }
+        for(let i=1;i<30;i++){
+            const u=(.618033988*i)%1;
+            const y=(i*37)%21;
+            ctx.beginPath();ctx.arc(w*(.1+.8*u),h-3-y*.64,i%4===0 ? .94 : .56,0,Math.PI*2);
+            ctx.globalAlpha=(1-y*.04)*.76;ctx.fillStyle=i%3===0?metal:second;ctx.fill();
+        }
+        haze(x,edge-2,Math.min(100,w*.16),8,metal,.72);
+        spark(ctx,x,h-4.5,5.5,metal,1);
+        spark(ctx,x+24,h-5.6,2.2,metal,.86);
+        spark(ctx,w*.32,h-9,2.9,metal,.92);
+    }
+
+    const floatingTone = {};
+    function lightSurface(canvas, floating) {
+        // CSS custom properties may be oklch(), color-mix() or inherited.
+        // Resolve the actual surface and sample only when that color changes.
+        const surfaceColor = floating ? getComputedStyle(floating).backgroundColor : getComputedStyle(canvas).color;
+        if (canvas.surfaceColor === surfaceColor) return canvas.bright;
+        canvas.surfaceColor = surfaceColor;
+        const chip = document.createElement("canvas");
+        chip.width = chip.height = 1;
+        const brush = chip.getContext("2d", { willReadFrequently: true });
+        if (!brush) return;
+        brush.fillStyle = surfaceColor;
+        brush.fillRect(0, 0, 1, 1);
+        const [r, g, b] = brush.getImageData(0, 0, 1, 1).data;
+        canvas.bright = .213*r + .715*g + .072*b > 140;
+        return canvas.bright;
+    }
+
     // Anchor the iris behind the dock, never over buttons or scrolling content.
     let orbit, orbitTimer;
+    function setOrbitContrast(canvas) {
+        canvas.style.filter = lightSurface(canvas) ? "invert(1) hue-rotate(180deg)" : "";
+    }
     function stopOrbit() {
         clearTimeout(orbitTimer);
         orbitTimer = 0;
         orbit?.remove();
         orbit = null;
+        chart = null;
     }
     function paintOrbit(picture) {
         const art = sidebar.art;
+        if (orbit && !orbit.isConnected) stopOrbit();
         if (!orbit) {
             orbit = document.createElement("canvas");
-            orbit.style.cssText = "display:block;width:100%;height:100%";
+            orbit.style.cssText = "display:block;width:100%;height:100%;color:var(--color-surface, Canvas)";
+            orbit.addEventListener("contextrestored", event => {
+                if (event.target !== orbit) return;
+                chart = null;
+                orbit.lastFrame = null;
+                tickOrbit();
+            });
             art.append(orbit);
             sidebar.data = sidebar.mask = sidebar.gradient = null;
             art.style.cssText = "inset:0";
             sidebar.wash.style.backgroundImage = "none";
         }
+        setOrbitContrast(orbit);
         art.style.opacity = picture.strength / 100;
         const density = Math.min(devicePixelRatio, 1.5);
         const w = Math.max(1, Math.round(sidebar.frame.clientWidth * density));
         const h = Math.max(1, Math.round(sidebar.frame.clientHeight * density));
-        if (orbit.width !== w || orbit.height !== h || motion.matches !== orbit.frozen || (!orbitTimer && !motion.matches)) {
-            orbit.frozen = motion.matches; orbit.width = w;
-            orbit.height = h;
+        if (orbit.width !== w || orbit.height !== h || frozen() !== orbit.frozen || (!orbitTimer && !frozen())) {
+            orbit.frozen = frozen();
+            if (orbit.width !== w) orbit.width = w;
+            if (orbit.height !== h) orbit.height = h;
+            orbit.lastFrame = null;
             tickOrbit();
         }
     }
@@ -599,187 +1021,249 @@
     function tickOrbit() {
         clearTimeout(orbitTimer);
         orbitTimer = 0;
-        if (!orbit?.isConnected || document.hidden) return;
-        const time = player?.readyState >= 2 && Math.abs(player.duration - 16) < .1
+        if (!orbit?.isConnected || document.hidden || forcedColors.matches || orbit.width < 2 || orbit.height < 2) return;
+        const time = player?.readyState >= 2 && !player.error && Math.abs(player.duration - 16) < .1
             ? player.currentTime : performance.now() / 1000;
-        drawOrbit(orbit.getContext("2d"), motion.matches ? 5.5 : time % 16);
-        if (!motion.matches) orbitTimer = setTimeout(tickOrbit, 1000 / 24);
+        const frame = frozen() ? 5.5 : time % 16;
+        if (frame !== orbit.lastFrame) {
+            const context = orbit.getContext("2d", { alpha: false });
+            if (!context) return;
+            drawOrbit(context, frame);
+            orbit.lastFrame = frame;
+        }
+        if (frozen()) chart = null;
+        else orbitTimer = setTimeout(tickOrbit, 1000 / (document.hasFocus() ? 24 : 12));
     }
-    function drawOrbit(c, t) {
-        const tau = Math.PI * 2, u = tau * t / 16, {sin, cos} = Math;
-        const smooth = (a,b) => {
-            const x = Math.max(0, Math.min(1,(t-a)/(b-a)));
-            return x*x*(3-2*x);
-        };
-        const bloom = smooth(3.8,4.96)-smooth(7.78,8.95);
-        const awake = 1-smooth(9.83,10.88)+smooth(12.85,13.95);
-        const scale = Math.min(c.canvas.width/300,c.canvas.height/690);
-        const w = c.canvas.width/scale, h = c.canvas.height/scale;
-        const gold="#ffcd84", ice="#88cafa", violet="#c79aff";
-        const cy = Math.min(151,h*.19), cx = w/2;
+    // The engraved chart, atmosphere and guide stars never move. Keep one
+    // unmounted backing plate per viewport, restoring only the two moving ends.
+    let chart;
+    const tau=Math.PI*2, gold="#ffda9e", pearl="#fff5df", iris="#b6a1ff", blue="#94bffd";
+    function disk(c,x,y,r,color,a) {
+        c.beginPath(); c.arc(x,y,r,0,tau);
+        c.fillStyle=color; c.globalAlpha=a; c.fill();
+    }
+    function line(c,color,a,width=1) {
+        c.strokeStyle=color; c.globalAlpha=a; c.lineWidth=width; c.stroke();
+    }
+    function light(c,x,y,r,color,a) {
+        const g=c.createRadialGradient(x,y,0,x,y,r);
+        g.addColorStop(0,color); g.addColorStop(.42,color+"65"); g.addColorStop(1,color+"00");
+        c.fillStyle=g; c.globalAlpha=a; c.fillRect(x-r,y-r,r*2,r*2);
+    }
+    function spark(c,x,y,r,color,a) {
+        c.save(); c.translate(x,y); c.scale(r,r*1.32); c.beginPath();
+        c.moveTo(0,-1);
+        c.bezierCurveTo(.07,-.21,.13,-.1,1,0);
+        c.bezierCurveTo(.13,.1,.07,.21,0,1);
+        c.bezierCurveTo(-.07,.21,-.13,.1,-1,0);
+        c.bezierCurveTo(-.13,-.1,-.07,-.21,0,-1);
+        c.fillStyle=color; c.globalAlpha=a; c.fill();
+        c.restore();
+    }
+    function dial(c,cx,cy,r,i,amount) {
+        c.beginPath();
+        for(let j=0;j<amount;j++){
+            const a=tau*j/amount;
+            if(j%12!==i&&i>=0)continue;
+            const x=Math.cos(a),y=Math.sin(a),length=i===0?7:i<0?2:4;
+            c.moveTo(cx+x*r,cy+y*r);
+            c.lineTo(cx+x*(r+length),cy+y*(r+length));
+        }
+        line(c,i===0?gold:blue,i===0?.78:i<0?.36:.55,i===0?1.15:.85);
+    }
+    function chartAt(width,height) {
+        const plate=document.createElement("canvas");
+        plate.width=width; plate.height=height;
+        const c=plate.getContext("2d",{alpha:false});
+        if(!c)return;
+        const scale=Math.min(width/300,height/690);
+        const w=width/scale,h=height/scale,cx=w-115,cy=Math.min(164,h*.21);
+        const ex=w-96,ey=h-136;
         c.setTransform(scale,0,0,scale,0,0);
-        c.globalAlpha=1;
-        c.fillStyle="#0b1020"; c.fillRect(0,0,w,h);
-        function glow(x,y,r,color,alpha) {
-            const g=c.createRadialGradient(x,y,0,x,y,r);
-            g.addColorStop(0,color); g.addColorStop(1,color+"00");
-            c.fillStyle=g; c.globalAlpha=alpha; c.fillRect(x-r,y-r,r*2,r*2);
+        const base=c.createLinearGradient(0,0,0,h);
+        base.addColorStop(0,"#161630");base.addColorStop(.4,"#0e1225");base.addColorStop(.67,"#0a1221");base.addColorStop(1,"#1a1535");
+        c.fillStyle=base;c.fillRect(0,0,w,h);
+        light(c,cx,cy,187,"#5a4c98",.48);
+        light(c,w,h*.47,234,"#394c87",.29);
+        light(c,ex,ey,236,"#61428f",.53);
+        light(c,0,h-57,159,"#3d5a89",.35);
+        // Quiet, deterministic star field. Alignments stay fixed as the
+        // renderer switches from a still to a video-synchronized preview.
+        let state=1729;
+        const random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+        for(let i=0;i<226;i++){
+            const x=w*random(), y=h*random(), a=(.19+random()*.57)*(.24+.76*x/w);
+            disk(c,x,y,.38+random()*.83,i%4?blue:gold,a);
+            if(i%26===0)spark(c,x,y,3.45,pearl,a);
         }
-        function dot(x,y,r,color,a) {
-            c.beginPath(); c.arc(x,y,r,0,tau);
-            c.globalAlpha=a; c.fillStyle=color; c.fill();
+        // Bowed meridians cross only the quieter middle of the panel.
+        for(let i=0;i<5;i++){
+            c.beginPath();c.ellipse(w*.72,h*.54+(i-2)*20,w*.92,h*.165,-.67,0,tau);
+            line(c,i===2?gold:iris,i===2?.21:i%2?.13:.075,i===2?.92:.67);
         }
-        function stroke(color,a,width=1) {
-            c.globalAlpha=a; c.lineWidth=width; c.strokeStyle=color; c.stroke();
-        }
-        function star(x,y,r,a) {
-            glow(x,y,r*2,gold,a*.38);
-            c.beginPath();
-            for(let j=0;j<16;j++){
-                const q=j*tau/16, d=r*(j%2?.19:j%4?.64:1);
-                c.lineTo(x+d*cos(q),y+d*sin(q)*1.17);
-            }
-            c.closePath(); c.fillStyle=gold; c.globalAlpha=a; c.fill();
-            dot(x,y,r*.11,"#fff5e0",a);
-        }
-        glow(cx,cy,196,"#424586",.42);
-        glow(w-16,h-128,254,"#633c82",.42);
-        glow(0,h*.54,193,"#234a77",.28);
-        for(let i=1;i<=124;i++) {
-            const x=w*((i*.618034)%1), y=h*((i*i*.43279)%1);
-            dot(x,y,i%9?.65:1.25,i%3?ice:gold,.36+.24*sin(i+u*2));
-        }
-        // A sparse celestial meridian leaves the middle of the list quiet.
-        for(let i=0;i<3;i++){
-            c.beginPath(); c.ellipse(cx+40,h*.51+i*36,w*.83,h*.15,-.69,0,tau);
-            stroke(i===1?gold:ice,i===1?.13:.23,.75);
-        }
-        const points=[[.14,.38],[.29,.42],[.21,.49],[.41,.54],[.69,.49],[.77,.55],[.86,.52]];
+        c.beginPath();c.moveTo(cx,cy+102);
+        c.bezierCurveTo(w*.97,h*.41,w*.35,h*.55,ex,ey-61);
+        c.setLineDash([1.25,4]);line(c,iris,.58,.89);c.setLineDash([]);
+        const points=[[.29,.385],[.46,.415],[.45,.462],[.62,.491],[.84,.45],[.88,.506],[.75,.539],[.62,.491],[.47,.565],[.23,.58],[.11,.646]];
         c.beginPath();
         for(const [x,y] of points)c.lineTo(w*x,h*y);
-        stroke(ice,.14+.36*bloom,.75);
-        points.forEach(([x,y],i)=>{
-            const a=.38+bloom*(.4+.22*cos(u*4-i));
-            dot(w*x,h*y,1.6,ice,a);
-            if(i%3===0)star(w*x,h*y,4.6,a);
-        });
-        for(let i=0;i<74;i++){
-            const p=i/74,y=42+(h-84)*p;
-            c.fillStyle=ice; c.globalAlpha=.16+.56*Math.pow((1+cos(u-p*tau))/2,65);
-            if(i%10!==9)c.fillRect(w-6-(i%5?3:8),y,i%5?3:8,1);
+        line(c,blue,.32,.79);
+        for(let i=0;i<points.length;i++){
+            const [x,y]=points[i], color=i%2?blue:gold;
+            disk(c,w*x,h*y,1.75,color,.67);
+            if(i===1||i===4||i===8){
+                light(c,w*x,h*y,11,color,.48);spark(c,w*x,h*y,4.55,pearl,.83);
+                c.beginPath();c.arc(w*x,h*y,7.4,0,tau);line(c,color,.35,.77);
+            }
         }
-        // The two orbits unfold with the inspiration cue in Astra.mp4.
-        c.save(); c.translate(cx,cy);
-        const power=.24+.76*awake;
-        glow(0,0,88,violet,.12+.16*bloom);
-        for(let i=0;i<96;i++){
-            const q=i*tau/96+u/4, r=83+6*bloom;
-            if(i%24>=19)continue;
-            const l=i%6===0?8:2.5;
-            c.beginPath(); c.moveTo(r*cos(q),r*sin(q)); c.lineTo((r+l)*cos(q),(r+l)*sin(q));
-            stroke(ice,power*(i%6?.38:.79),1);
-        }
+        // Fine graduation, sockets and opposing crescent ornaments.
+        c.save();c.translate(cx,cy);
+        const ring=(r,a,b,color,alpha,width=.85)=>{
+            c.beginPath();c.arc(0,0,r,a,b);line(c,color,alpha,width);
+        };
+        ring(78,0,tau,iris,.45);ring(72,0,tau,blue,.26);
+        ring(45,0,tau,gold,.22);ring(41,0,tau,blue,.26);
+        dial(c,0,0,81,-1,120);dial(c,0,0,81,0,120);dial(c,0,0,81,6,120);
         for(let i=0;i<4;i++){
-            const q=i*tau/4-u*.5;
-            c.beginPath(); c.arc(0,0,78+5*bloom,q,q+1.28);
-            stroke(ice,.5*power,.85);
-            dot(78*cos(q),78*sin(q),1.6,gold,.8*power);
+            const q=i*Math.PI/2;
+            ring(92,q+.18,q+1.39,gold,.52);
+            ring(96,q+.32,q+1.25,blue,.27);
+            c.save();c.rotate(q);
+            c.beginPath();c.moveTo(86,0);c.lineTo(93,3.3);c.lineTo(104,0);c.lineTo(93,-3.3);c.closePath();
+            line(c,gold,.87,.88);disk(c,93,0,1.4,pearl,.9);
+            c.beginPath();c.moveTo(22,-.04);c.lineTo(73,0);line(c,iris,.24,.64);
+            c.restore();
+            const a=q+Math.PI/4;disk(c,92*Math.cos(a),92*Math.sin(a),1.85,gold,.9);
         }
-        c.beginPath(); c.arc(0,0,55,0,tau); stroke(gold,.28*power);
-        for(let i=0;i<2;i++){
-            c.save(); c.rotate(i?.36+.32*bloom:-.24+.09*sin(u));
-            const a=power*(i?bloom:1),rx=i?96:125,ry=(i?31:22)+9*bloom;
-            c.beginPath(); c.ellipse(0,0,rx,ry,0,0,tau); stroke(i?ice:gold,a*.87,1.25);
-            for(let j=0;j<2;j++){
-                const q=(i?-2:1)*u+j*Math.PI;
-                const x=rx*cos(q),y=ry*sin(q),color=j?violet:gold;
-                glow(x,y,14,color,.55*a); dot(x,y,j?2.7:3.5,color,a);
-                dot(x,y,1.3,"#fff4df",a);
+        for(let i=0;i<8;i++){
+            const a=(i+.5)*Math.PI/4, x=62*Math.cos(a), y=62*Math.sin(a);
+            c.save();c.translate(x,y);c.rotate(a);
+            c.beginPath();c.arc(0,0,4,0,tau);line(c,pearl,.56,.8);
+            if(i>0){
+                const m=1-Math.abs(4-i)*.25;
+                c.beginPath();c.arc(0,0,3.7,-Math.PI/2,Math.PI/2);
+                c.bezierCurveTo(4.9*(1-2*m),3.7,4.9*(1-2*m),-3.7,0,-3.7);
+                c.fillStyle=gold;c.globalAlpha=.82;c.fill();
             }
             c.restore();
         }
-        star(0,0,21+4*sin(2*u)+7*bloom,power);
+        light(c,0,0,59,"#9771fc",.47);
         c.restore();
-
-        // All three currents meet at the floating crystal. Use the same
-        // 16-second phase for the caustics, particles and the upper dial.
-        const ex=w*.68+3*sin(u), ey=h-139+6*sin(2*u);
-        const pulse=.5+.5*sin(2*u);
-        const colors=[violet,ice,gold];
-        glow(ex,ey,102,"#8656df",.31+.16*bloom);
-        function wave(x,j,spread=0) {
-            const d=(x-ex)*300/w;
-            const q=Math.tanh(d/66);
-            return ey-66*q+q*((17+6*sin(u+j))*sin(d*.023+u+j*2.1)+spread);
+        // The left edge is deliberately subdued under the fixed project labels.
+        const shade=c.createLinearGradient(0,0,w*.72,0);
+        shade.addColorStop(0,"#10142bba");shade.addColorStop(.62,"#10142b4a");shade.addColorStop(1,"#10142b00");
+        c.globalAlpha=1;c.fillStyle=shade;c.fillRect(0,0,w,h);
+        // A stationary plinth keeps the lower gemstone on a stable horizon.
+        for(const r of [57,67,76]){
+            c.beginPath(); c.arc(ex,ey,r,.42,Math.PI-.42);
+            line(c,r===67?gold:iris,r===67?.48:.3,.85);
+            c.beginPath(); c.arc(ex,ey,r,Math.PI+.42,tau-.42);
+            line(c,r===67?gold:iris,r===67?.48:.3,.85);
         }
-        for(let j=0;j<3;j++){
-            const color=colors[j];
-            for(let k=5;k>=0;k--){
-                c.beginPath();
-                for(let n=0;n<=60;n++){
-                    const x=w*n/60;
-                    c.lineTo(x,wave(x,j,k*(j===1?-4:3)));
-                }
-                stroke(color,k ? .16-.024*k : .84,k ? 2.8 : 1.25);
-            }
-            for(let n=0;n<19;n++){
-                const p=(n/19+t/16*(j===1?2:1))%1;
-                const x=w*p, y=wave(x,j)+sin(n*34+j)*sin(n*2.1)*22;
-                const a=(.68+.3*cos(u*3+n))*Math.min(1,p*15,(1-p)*15);
-                dot(x,y,n%4?.92:1.55,color,a);
-                if(n%6===0)glow(x,y,9,color,.42*a);
-            }
-            const x=w*((t/16+j/3)%1),y=wave(x,j);
-            star(x,y,5+2*pulse,Math.min(1,x/18,(w-x)/18));
+        dial(c,ex,ey,60,-1,84);
+        for(let i=-1;i<=1;i+=2)spark(c,ex,ey+i*76,4.8,gold,.91);
+        // Let the ribbon recede beneath the project names and timestamps.
+        const ribbons=[iris,blue,gold].map(color=>{
+            const g=c.createLinearGradient(-ex,0,w-ex,0);
+            g.addColorStop(0,color+"38");g.addColorStop(.37,color+"5c");
+            g.addColorStop(.62,color);g.addColorStop(.75,color);g.addColorStop(1,color+"79");
+            return g;
+        });
+        return {plate,scale,cx,cy,ex,ey,ribbons,top:Math.ceil((cy+112)*scale),bottom:Math.floor((ey-108)*scale)};
+    }
+    function drawOrbit(c,t) {
+        const {width,height}=c.canvas;
+        const changed=!chart||chart.plate.width!==width||chart.plate.height!==height;
+        if(changed)chart=chartAt(width,height);
+        if(!chart)return;
+        const {plate,scale,cx,cy,ex,ey,ribbons,top,bottom}=chart;
+        c.setTransform(1,0,0,1,0,0);
+        c.globalAlpha=1;
+        if(changed)c.drawImage(plate,0,0);
+        else{
+            // Integer copy boundaries avoid an antialias seam at fractional DPI.
+            const left=Math.max(0,Math.floor((cx-113)*scale));
+            c.drawImage(plate,left,0,width-left,top,left,0,width-left,top);
+            c.drawImage(plate,0,bottom,width,height-bottom,0,bottom,width,height-bottom);
         }
-
-        // Project the front faces of a rotating hexagonal bipyramid.
+        const {sin,cos}=Math,u=t*tau/16;
+        const smooth=(a,b)=>{const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
+        const bloom=smooth(3.8,4.96)-smooth(7.78,8.95);
+        const awake=1-smooth(9.83,10.88)+smooth(12.85,13.95);
+        const pulse=.5+.5*sin(2*u),power=.32+.68*awake;
+        c.setTransform(scale,0,0,scale,0,0);
+        c.save();c.translate(cx,cy);
+        light(c,0,0,46,gold,(.32+.22*bloom)*power);
+        // Preserve the two synchronized states in the 16 second Astra loop.
+        for(let i=0;i<2;i++){
+            if(i&&!bloom)continue;
+            c.save();c.rotate(i?.56+.16*bloom:-.34+.08*sin(u));
+            const a=power*(i?bloom:1),rx=i?87:104,ry=(i?24:19)+6*bloom;
+            const color=i?iris:gold,q=(i?-2:1)*u;
+            c.beginPath();c.ellipse(0,0,rx,ry,0,0,tau);
+            line(c,color,a*.82,1.3);
+            c.beginPath();c.ellipse(0,0,rx,ry,0,q-.52,q);
+            line(c,pearl,a*.82,1.7);
+            const x=rx*cos(q),y=ry*sin(q);
+            light(c,x,y,9.5,color,.72*a);disk(c,x,y,3.8,color,a);disk(c,x,y,1.85,pearl,a);
+            disk(c,-x,-y,2.4,pearl,a*.83);
+            c.restore();
+        }
+        c.save();c.rotate(-u*.5);
+        spark(c,0,0,21+bloom*4,iris,.84*power);
+        c.restore();
+        spark(c,0,0,17+4*pulse+4*bloom,gold,power);
+        spark(c,0,0,9,pearl,power);
+        disk(c,0,0,2.8,pearl,power);
+        c.restore();
+        // Smooth Bézier light ribbons replace thousands of wave vertices.
         c.save(); c.translate(ex,ey);
-        const radius=48+7*bloom, tilt=-.22+.08*sin(u);
-        function orbitArc(start) {
-            c.beginPath(); c.ellipse(0,0,radius,11,tilt,start,start+Math.PI);
-            stroke(gold,.59+.19*bloom,.95);
-        }
-        orbitArc(Math.PI);
-        glow(0,0,48,violet,.46+.21*pulse);
-        c.beginPath(); c.moveTo(0,-46); c.lineTo(28,0);
-        c.lineTo(0,46); c.lineTo(-28,0); c.closePath();
-        stroke(gold,.78,.92);
-        const step=tau/6;
-        for(let j=0;j<6;j++){
-            const q=u+j*step;
-            if(cos(q+step/2)<=0)continue;
-            const light=.5+.5*cos(q+step/2+.94);
-            for(const top of [true,false]){
-                c.beginPath(); c.moveTo(0,top?-34:36);
-                c.lineTo(19*sin(q),4*cos(q)-3);
-                c.lineTo(19*sin(q+step),4*cos(q+step)-3); c.closePath();
-                const tint=c.createLinearGradient(0,top?-34:36,0,0);
-                tint.addColorStop(0,top?"#fff1d5":"#7064bd");
-                tint.addColorStop(1,top?"#9e7aff":"#502b85");
-                c.fillStyle=tint; c.globalAlpha=.68+.31*light; c.fill();
-                c.fillStyle=top?"#fff4de":"#b9aeff";
-                c.globalAlpha=.58*Math.pow(light,4); c.fill();
-                stroke(top?"#fff2cd":"#e0c7ff",.64,.84);
+        for(let i=0;i<3;i++){
+            const color=ribbons[i];
+            const a=60+15*sin(u+i*2),b=30+25*cos(u+i*2),d=74+15*cos(u+i*2);
+            c.beginPath();c.moveTo(-ex,a);
+            c.bezierCurveTo(-ex*.73,b,-68,d,0,0);
+            c.bezierCurveTo(37,-46,58,-b,98,-a);
+            line(c,color,.11,9);line(c,color,.24,3);line(c,color,i===2?.94:.7,1.25);
+            for(let j=0;j<7;j++){
+                const x=(j/7+t/16)%1,k=1-x;
+                const px=-ex*k*k*k-3*ex*.73*k*k*x-3*68*k*x*x,py=a*k*k*k+3*b*k*k*x+3*d*k*x*x;
+                const alpha=.82*Math.min(1,k*5,x*8);
+                if(!j)spark(c,px,py,5,pearl,alpha*(.25+.75*x));
+                else disk(c,px,py+sin(j*3+i)*11,j%3?.97:1.6,color,alpha);
             }
         }
-        orbitArc(0);
-        star(0,-2,6+2*pulse+3*bloom,.8+.2*awake);
-        dot(0,-53,1.55,gold,.9); dot(0,53,1.55,gold,.9);
+        c.translate(0,4*sin(2*u));
+        light(c,0,0,83,"#aa70ff",.61+.19*bloom);
+        const radius=53+6*bloom,tilt=-.29+.07*sin(u);
+        function arc(start) {
+            c.beginPath();c.ellipse(0,0,radius,12,tilt,start,start+Math.PI);
+            line(c,gold,.94,1.12);
+        }
+        arc(Math.PI);
+        c.beginPath();c.moveTo(0,-53);c.lineTo(31,-3);c.lineTo(0,53);c.lineTo(-31,-3);c.closePath();
+        line(c,gold,.84,1);
+        // Independently lit facets preserve the crystal's depth while it turns.
+        const step=tau/6;
+        for(let i=0;i<6;i++){
+            const q=u+i*step;
+            if(cos(q+step/2)<=0)continue;
+            const highlight=.5+.5*cos(q+step/2+.94);
+            for(let side=-1;side<=1;side+=2){
+                c.beginPath();c.moveTo(0,side*40);
+                c.lineTo(23*sin(q),6*cos(q)-4);
+                c.lineTo(23*sin(q+step),6*cos(q+step)-4);c.closePath();
+                const facet=c.createLinearGradient(0,side*40,0,0);
+                facet.addColorStop(0,side<0?pearl:"#8270d8");facet.addColorStop(1,side<0?"#ab7aff":"#49227d");
+                c.fillStyle=facet;c.globalAlpha=.72+.28*highlight;c.fill();
+                c.fillStyle=side<0?pearl:iris;c.globalAlpha=.69*highlight**4;c.fill();
+                line(c,side<0?gold:iris,.74,.85);
+            }
+        }
+        arc(0);
+        light(c,0,-2,21,gold,.54);
+        spark(c,0,-2,8+2*pulse+3*bloom,pearl,.9);
         c.restore();
-
-        function trail(p) {
-            return [ex+(cx-ex)*p+sin(tau*p*1.5)*(16+5*sin(u)),ey-54-(ey-54-cy)*p];
-        }
-        c.beginPath();
-        for(let i=0;i<=90;i++)c.lineTo(...trail(i/90));
-        stroke(violet,.22,.85);
-        for(let i=0;i<28;i++){
-            const p=(i/28+t/16)%1,[x,y]=trail(p);
-            const a=(.55+.36*sin(i*37+u))*Math.min(1,(1-p)*10,p*25);
-            dot(x+sin(i*47)*13*sin(p*Math.PI),y,i%4?.95:1.8,i%2?violet:gold,a);
-            if(i%7===0)glow(x,y,9,violet,a*.55);
-        }
     }
 
     function paintIris(layer, picture, rect) {
@@ -802,6 +1286,118 @@
         layer.gradient = layer.mask = null;
     }
 
+    function readingMask(width, strength) {
+        // Match StudioPreview.Paint. When text reaches the margins, carry
+        // the user's protection to the edges. Leave the sides of a wide
+        // panorama exposed and soften only the transition on strong images.
+        const protect = (current.reading ?? 0) / 100;
+        const rim = (100 - (current.readWidth ?? 58)) / 2;
+        const narrow = Math.max(0, Math.min(1, (1160 - width) / 360));
+        const edge = protect * .94 * narrow * (2 - narrow);
+        const shoulder = edge + (protect - edge) * (.5 + Math.max(0, Math.min(.3, (strength - 50) / 100)));
+        const stop = (amount, at) => "rgba(0,0,0," + (1 - amount) + ") " + at + "%";
+        return "linear-gradient(90deg," + [
+            stop(edge, 0), stop(shoulder, rim / 2), stop(protect, rim),
+            stop(protect, 100 - rim), stop(shoulder, 100 - rim / 2), stop(edge, 100)
+        ].join(",") + ")";
+    }
+
+    // Right-weighted illustrations use the spare margin of the conversation.
+    // Keep the actual image aspect ratio. Short windows and narrow panes
+    // fall back to the user's regular framing and reading protection.
+    function portraitFrame(picture, rect, units, bleed) {
+        if (!current.workspace?.framing || picture.data.movie) return;
+        const w=rect.width*units, h=rect.height*units;
+        const aspect=picture.dimensions.width/picture.dimensions.height;
+        if(w<1000 || h<450 || aspect<1.28 || aspect>2.6)return;
+        const lane=Math.max(128,(w-760)*.5);
+        const size=current.workspace.portraitScale;
+        const scale=Number.isFinite(size)&&size>0?Math.max(.75,Math.min(1.25,size*.01)):1;
+        const width=Math.min(h*.99*aspect,w*.91,Math.max(512,lane*2.58)*scale);
+        const height=width/aspect;
+        const top=(h-height)*.48;
+        const x=w-width+bleed, y=top+bleed;
+        const fit=Math.min(1,Math.max(0,(w-970)/230));
+        const protect=(current.reading??0)*.01;
+        const ramp=1-protect*(1-fit*.24);
+        const mid=(1-protect)*(1-protect*.62);
+        const end=Math.max(x+width*.33,w-Math.min(lane,w*(100-(current.readWidth??58))*.005)+bleed);
+        const edge=Math.min(width*.15,lane*.38,w+bleed-end);
+        const horizontal="linear-gradient(90deg, transparent "+x+"px, rgba(0,0,0,"+
+            mid+") "+(x+width*.33)+"px, rgba(0,0,0,"+mid+") "+end+
+            "px, rgba(0,0,0,"+(ramp+fit*(1-ramp))+") "+(end+edge)+"px)";
+        const vertical="linear-gradient(180deg, transparent "+y+"px, black "+(y+height*.19)+
+            "px, black "+(y+height*.73)+"px, transparent "+(y+height)+"px)";
+        return {width,height,x,y,margin:Math.min(370,lane-45,h*.44),mask:horizontal+","+vertical};
+    }
+
+    // An etched planisphere in the unused left margin. Coordinates and hues
+    // are internal constants. Rasterized once by the compositor at CSS scale.
+    /* dragon:motif-library */
+    function currentMotif(preference){
+        const id=preference??current?.workspace?.motif;
+        return id==="sakura" || id==="ripple" || id==="leaf" || id==="crystal" || id==="voyage" || id==="radio" || id==="luna" || id==="soda" || id==="koi" || id==="kite" || id==="paper" ? id : "";
+    }
+    function skyChart(iris,glow,gilt,strength){
+        const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 540">'+
+          '<defs><path id="s" d="M0-10 Q1-1 8 0 Q1 1 0 10 Q-1 1-8 0 Q-1-1 0-10"/></defs>'+
+          '<g opacity="'+strength.toFixed(3)+'">'+
+          '<g fill="none" stroke="'+iris+'" stroke-width=".9" opacity=".43">'+
+          '<path d="M-21 16 Q267 55 207 273 T-13 514 M-8 55 Q320 131 176 345 T-18 493"/>'+
+          '<circle r="183" cy="269" cx="7" stroke-dasharray="1 8"/>'+
+          '<circle r="175" cy="269" cx="7"/><circle r="158" cy="269" cx="7" stroke-dasharray="56 8 4 9 13 240"/>'+
+          '<path d="M2 403 68 350 93 266 166 237 204 151 258 125 M93 266 47 228 68 194 42 160" stroke="'+glow+'"/>'+
+          '<ellipse cx="89" cy="265" rx="169" ry="23" transform="rotate(-29 89 265)"/></g>'+
+          '<g fill="none" stroke="'+glow+'" opacity=".6"><circle r="24" cx="93" cy="266"/>'+
+          '<circle r="30" cx="93" cy="266" stroke-dasharray="1 4"/><circle r="9" cx="204" cy="151"/>'+
+          '<path d="M93 206v120 M54 266h78 M28 350h35 M68 315v29"/></g>'+
+          '<g fill="'+gilt+'"><use href="#s" transform="translate(93 266) scale(1.7)"/>'+
+          '<use href="#s" x="68" y="350"/><use href="#s" x="204" y="151"/>'+
+          '<use href="#s" transform="translate(152 412) scale(.53)"/>'+
+          '<circle r="2" cx="47" cy="228"/><circle r="2" cx="166" cy="237"/><circle r="1.7" cx="258" cy="125"/>'+
+          '<circle r="1.7" cx="68" cy="194"/><circle r="1.9" cx="42" cy="160"/></g>'+
+          '<g fill="'+glow+'"><circle r="1" cx="196" cy="83"/><circle r="1.6" cx="289" cy="210"/>'+
+          '<circle r="1.5" cx="35" cy="411"/><circle r="1" cx="238" cy="355"/><circle r="1.3" cx="157" cy="305"/>'+
+          '<path d="M181 251a18 18 0 0 0 0 36 14 18 0 0 1 0-36Z"/></g></g></svg>';
+        return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+    }
+
+    // This is an immutable decorative surface behind the document. No new
+    // event targets, image canvases, scroll listeners or animation loops.
+    function portraitAtmosphere(layer, picture, framed) {
+        if(layer!==chat)return;
+        const hue=current.crown?.hue;
+        const style=current.workspace?.mode;
+        const level=framed && style!=="off" ? picture.strength*.01*(style==="quiet"?.45:1)*decorFactor(current.workspace) : 0;
+        const tint=Object.hasOwn(crowns,hue)?crowns[hue]:crowns.dawn;
+        const [first,second,accent]=tint[layer.frame.bright?1:0];
+        const detail=level && framed.margin>=150;
+        const motif=currentMotif();
+        const stamp=level?[motif,first,second,level,framed.height,detail&&framed.margin].join("/"):"";
+        if(layer.ambience===stamp)return;
+        layer.ambience=stamp;
+        if(!level) { layer.frame.style.background="";return; }
+        const tone=(c,a)=>"color-mix(in srgb,"+c+" "+(a*level)+"%,transparent)";
+        const r=framed.height*.56;
+        const ring=(x,y,scale,opacity)=>{
+            const c=tone(second,opacity);
+            return "radial-gradient(circle "+(r*scale)+"px at "+x+"% "+y+"%, transparent calc(100% - 1.2px),"+c+" calc(100% - .6px),transparent 100%)";
+        };
+        const layers=[
+            ring(99,47,1,49),ring(99,47,1.033,21),
+            "radial-gradient(ellipse 38% 70% at 100% 47%,"+tone(first,40)+",transparent)",
+            "radial-gradient(ellipse 32% 47% at 98% 77%,"+tone(second,18)+",transparent)",
+            "radial-gradient(ellipse 23% 63% at 0% 12%,"+tone(first,16)+",transparent)",
+            "radial-gradient(ellipse 53% 21% at 30% 100%,"+tone(accent,9)+",transparent)"
+        ];
+        if(detail){
+            const strength=level*(layer.frame.bright?.55:.63);
+            const chart=motif?motifChart(motif,first,second,accent,strength):skyChart(first,second,accent,strength);
+            layers.unshift(chart+" left center/"+framed.margin+"px auto no-repeat");
+        }
+        layer.frame.style.background=layers.join(",");
+    }
+
     function paint(layer, picture, rect, crop, fade) {
         const art = layer.art.style;
         const units = parseFloat(getComputedStyle(layer.frame).width) / rect.width || 1;
@@ -814,23 +1410,28 @@
         if (layer === sidebar && current.mode === "shared" && picture.data.movie)
             updateStrip(rect, crop, units, bleed);
         art.opacity = picture.strength / 100;
-        const protect = (layer === chat || layer === chatJoin) ? (current.reading ?? 0) : (current.frost ?? 0) * .36;
-        const radius = (current.readWidth ?? 58) / 2;
-        const alpha = 1 - protect / 100;
-        const mask = (layer === chat || layer === chatJoin)
-            ? "linear-gradient(90deg,black,rgba(0,0,0,"+alpha+") "+(50-radius)+"%,rgba(0,0,0,"+alpha+") "+(50+radius)+"%,black)"
+        const alpha = 1 - (current.frost ?? 0) * .0036;
+        const framed=layer===chat && portraitFrame(picture,rect,units,bleed);
+        portraitAtmosphere(layer,picture,framed);
+        const mask = framed ? framed.mask : (layer === chat || layer === chatJoin)
+            ? readingMask(rect.width * units, picture.strength)
             : "linear-gradient(rgba(0,0,0,"+alpha+"),rgba(0,0,0,"+alpha+"))";
-        if (layer.mask !== mask) { art.maskImage = mask; layer.mask = mask; }
+        if (layer.mask !== mask) {
+            art.maskImage = mask; art.maskComposite = framed ? "intersect" : ""; layer.mask = mask;
+        }
         art.filter = picture.blur ? `blur(${picture.blur}px)` : "";
         art.inset = `-${bleed}px`;
-        art.backgroundSize = `${crop.width * units}px ${crop.height * units}px`;
-        art.backgroundPosition = `${(crop.x - rect.left) * units + bleed}px ${(crop.y - rect.top) * units + bleed}px`;
+        art.backgroundSize = framed ? framed.width+"px "+framed.height+"px" : `${crop.width * units}px ${crop.height * units}px`;
+        art.backgroundPosition = framed ? framed.x+"px "+framed.y+"px" : `${(crop.x - rect.left) * units + bleed}px ${(crop.y - rect.top) * units + bleed}px`;
         const start = fade.start - rect.top;
         const top = fade.top - rect.top;
         const bottom = rect.bottom - fade.bottom;
         const join = fade.top > fade.start
             ? `color-mix(in srgb, ${fade.chromeColor} 94%, ${fade.topColor}) ${top * units}px,`
             : "";
+        // The portrait fades to the native surface before it reaches the
+        // footer. A full-strength panorama sample would leave a separate band.
+        const footerColor=framed?"color-mix(in srgb,"+surface+" 87%,"+fade.bottomColor+")":fade.bottomColor;
         const wash = `linear-gradient(to bottom,
             ${fade.chromeColor} ${start * units}px,
             ${join}
@@ -841,52 +1442,197 @@
             color-mix(in srgb, ${fade.topColor} 12%, transparent) ${(top + 46 + (fade.topDepth-46)*.80) * units}px,
             transparent ${(top + fade.topDepth) * units}px),
             linear-gradient(to top,
-            color-mix(in srgb, ${fade.bottomColor} 82%, transparent) ${bottom * units}px,
-            color-mix(in srgb, ${fade.bottomColor} 60%, transparent) ${(bottom + fade.bottomDepth * .32) * units}px,
-            color-mix(in srgb, ${fade.bottomColor} 20%, transparent) ${(bottom + fade.bottomDepth * .68) * units}px,
+            color-mix(in srgb, ${footerColor} 82%, transparent) ${bottom * units}px,
+            color-mix(in srgb, ${footerColor} 60%, transparent) ${(bottom + fade.bottomDepth * .32) * units}px,
+            color-mix(in srgb, ${footerColor} 20%, transparent) ${(bottom + fade.bottomDepth * .68) * units}px,
             transparent ${(bottom + fade.bottomDepth) * units}px)`;
         if(layer.gradient!==wash){layer.wash.style.backgroundImage=wash;layer.gradient=wash;}
     }
 
-    const schedule = () => { if (!queued) queued = requestAnimationFrame(sync); };
-    motion.addEventListener("change", schedule);
+    const schedule = () => {
+        if (!queued && !document.hidden && (current?.chat?.enabled || current?.sidebar?.enabled))
+            queued = requestAnimationFrame(sync);
+    };
+    motion.addEventListener("change", () => {
+        if (frozen()) releaseMovie();
+        schedule();
+    });
     const resize = new ResizeObserver(schedule);
+    const inlineTags = new Set(["SPAN", "BR", "CODE", "STRONG", "EM", "B", "I"]);
+    const shellClasses = `${transcript}, ${composer}, ${dockParts}`;
+    // Only skip a Markdown edit under a transcript, never inside an embedded
+    // surface. Inspect the changed subtrees (including detached ones), not the
+    // message history. Unknown tags such as img, textarea or style require sync.
+    const streamBoundary = `${shellClasses}, ${dotContent}, ${nativeShade}, ${explicitFlyout}, ${panelLimit},
+        .app-shell-left-panel, [data-app-shell-active-page], [data-app-shell-main-surface], [data-app-shell-main-content-layout],
+        [data-page-toolbar], [data-app-shell-header], [data-app-shell-fade], [role=toolbar], [role=main],
+        [data-thread-scroll-footer], [data-composer-placement], [data-codex-composer-root],
+        [contenteditable]:not([contenteditable=false]), [data-dragon-wallpaper-owner], [class~="bg-(--header-tint)"]`;
+    const streamStructure = `${streamBoundary},
+        :not(p,div,pre,span,code,strong,em,b,i,br,a,ol,ul,li,blockquote,h1,h2,h3,h4,h5,h6,hr,button,svg,path)`;
+    function touchesStructure(node) {
+        return node.nodeType === 1 && (node.matches(streamStructure) ||
+            (node.childElementCount && node.querySelector(streamStructure)));
+    }
+    function needsInspection(node) {
+        if (node.nodeType !== 1) return false;
+        if (node.childElementCount || !inlineTags.has(node.tagName)) return true;
+        // Preserve the inexpensive path for plain text wrappers and tokens.
+        return node.attributes.length !== 0 &&
+            (node.attributes.length !== 1 || !node.hasAttribute("class") || node.matches(shellClasses));
+    }
+    function changed(record, test) {
+        return Array.prototype.some.call(record.addedNodes, test) ||
+            Array.prototype.some.call(record.removedNodes, test);
+    }
     const observer = new MutationObserver(records => {
-        if (!current?.chat?.enabled && !current?.sidebar?.enabled) return;
-        if (records.some(({ target }) => !target.closest?.(".dragon-wallpaper-layer") && target !== style)) schedule();
+        if (queued || document.hidden || forcedColors.matches || (!current?.chat?.enabled && !current?.sidebar?.enabled)) return;
+        for (const record of records) {
+            const target = record.target;
+            if (target === style || target.closest?.(".dragon-wallpaper-layer")) continue;
+            // Streaming text, inline tokens and cursors do not move the wallpaper.
+            // ResizeObserver still handles the host changing size.
+            if (record.type === "childList" && host?.isConnected && host.contains(target)) {
+                if (!changed(record, needsInspection)) continue;
+                if (target.closest('[data-markdown-text-style="assistant-message"], .markdown') &&
+                    target.closest(streamBoundary)?.matches(transcript) && !changed(record, touchesStructure)) continue;
+            }
+            schedule();
+            break;
+        }
     });
     observer.observe(document.documentElement, {
         childList: true, subtree: true, attributes: true,
-        attributeFilter: ["aria-hidden", "hidden", "inert", "data-app-shell-active-page", "src"]
+        // A Dot view may reuse its host and only toggle the page markers.
+        attributeFilter: ["aria-hidden", "hidden", "inert", "data-app-shell-active-page", "data-page-toolbar", "data-app-shell-header", "src",
+            "contenteditable", "data-composer-surface-variant", "data-thread-scroll-footer", "data-composer-placement",
+            "data-codex-composer-root", "data-composer-body", "data-temporary-chat", "data-app-shell-fade",
+            "role", "popover", "data-app-shell-floating-left-panel", "data-app-shell-trailing-sidebar",
+            "data-orbit-profile-trigger", "data-orbit-profile", "data-orbit-message-parts", "data-orbit-thread-only"]
     });
     window.navigation?.addEventListener("currententrychange", schedule);
     window.addEventListener("popstate", schedule);
     window.addEventListener("hashchange", schedule);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
     const themeObserver = new MutationObserver(schedule);
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
-    matchMedia("(forced-colors: active)").addEventListener("change", schedule);
+    const themeAttributes = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color-mode"] };
+    let themeRoots = new Set();
+    function watchTheme(...panes) {
+        // Watch inherited colors only on the hosts and their ancestry. A
+        // subtree style/class observer would also see every streamed token.
+        const next = new Set([document.documentElement, document.body].filter(Boolean));
+        for (let node of panes) {
+            while (node && !next.has(node)) {
+                next.add(node);
+                node = node.parentElement;
+            }
+        }
+        if (next.size === themeRoots.size && [...next].every(node => themeRoots.has(node))) return;
+        themeObserver.disconnect();
+        for (const node of next) themeObserver.observe(node, themeAttributes);
+        themeRoots = next;
+    }
+    watchTheme();
+    forcedColors.addEventListener("change", () => {
+        if (forcedColors.matches) clearMarks();
+        else schedule();
+    });
     document.addEventListener("load", event => {
         if (event.target instanceof HTMLImageElement && host?.contains(event.target)) schedule();
     }, true);
 
     // Reuse the launcher's existing layout poll. A healthy page needs no
     // searches, new timers or artwork transfers.
+    function missingPaint(layer) {
+        return layer.art.parentNode !== layer.frame || layer.wash.parentNode !== layer.frame;
+    }
+    function missingScope() {
+        for(const attr of workspaceScopes){
+            const roots=styled.get(attr);
+            if(roots)for(const node of roots)
+                if(!node.isConnected || !node.hasAttribute(attr) || !node.hasAttribute("data-dragon-tone"))return true;
+        }
+        return false;
+    }
+    // A renderer can reject every decode during a page transition. The
+    // launcher has already sent this revision, so retry from the same data
+    // on a later layout poll, even if neither picture could initially mount.
+    let pendingDecode;
+    // Never retain identifiers on the shared metrics object. The desktop tray
+    // asks for this signal only when local task monitoring has been enabled.
+    const localThread = /^\/local\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/?$/i;
+    const excludedCard = panelLimit + ', [hidden], [inert], [aria-hidden=true], [aria-disabled=true], [data-state=closed], [data-app-shell-active-page=false], [data-thread-user-message-navigation-content], [data-turn-key], [data-message-id], .markdown, [contenteditable=true]';
+    function onScreen(node) {
+        if(!node.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;
+        const box=node.getBoundingClientRect();
+        return box.width>0 && box.height>0 && box.top<innerHeight && box.left<innerWidth && box.bottom>0 && box.right>0;
+    }
+    function withTraySignal() {
+        if(current?.workspace?.taskOverview!==true || document.hidden)return measured;
+        const route=location.pathname;
+        const shell=route==="/" || route==="/index.html";
+        const path=shell ? location.hash.slice(1).split("?")[0] : route;
+        const id=localThread.exec(path)?.[1].toLowerCase();
+        if(!id && (!shell || location.hash))return measured;
+        const main=host?.isConnected?host:document;
+        const footers=Array.from(main.querySelectorAll('[data-thread-scroll-footer="true"]'))
+            .filter(el=>findHost(el) && !el.closest(excludedCard) && onScreen(el));
+        if(footers.length!==1)return measured;
+        // A memory router may keep the shell URL unchanged. Only Codex's
+        // own fixed/progress portals count, never a generic conversation ID.
+        // During navigation the old portal can coexist with the new route.
+        let session=id;
+        for(const node of footers[0].querySelectorAll('[data-above-composer-portal][data-above-composer-conversation-id]:is([data-above-composer-progress-content="true"],[data-above-composer-fixed-content-portal="true"])')){
+            if(node.closest(excludedCard))continue;
+            const value=node.getAttribute("data-above-composer-conversation-id").toLowerCase();
+            if(!localThread.test("/local/"+value) || value.length!==36 || (session&&session!==value))return measured;
+            session=value;
+        }
+        if(!session)return measured;
+        let waiting=false;
+        for(const card of footers[0].querySelectorAll('[data-codex-approval-surface="true"]')){
+            if(card.closest(excludedCard) || !onScreen(card))continue;
+            for(const btn of card.querySelectorAll('button:not(:disabled):not([aria-haspopup])')){
+                if(btn.closest(excludedCard) || !onScreen(btn))continue;
+                const b=btn.getBoundingClientRect();
+                const hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+                if(hit && btn.contains(hit)){waiting=true;break;}
+            }
+            if(waiting)break;
+        }
+        return {...measured,TaskSession:session,TaskWaiting:waiting,TaskFocused:document.hasFocus()};
+    }
     function layout() {
-        if (!current || document.hidden || (!current.chat?.enabled && !current.sidebar?.enabled)) return measured;
-        if (!measured || !style.isConnected || !style.sheet || !host?.isConnected ||
-            (current.chat.enabled && (chat.frame.parentNode !== host || !host.hasAttribute(attributes.host))) ||
-            (measured.SidebarPainted && !sidebar.frame.isConnected) ||
+        if (!current || document.hidden || forcedColors.matches) return measured;
+        if (pendingDecode && requested === current && performance.now() >= pendingDecode.due && !isDotPage()) {
+            const next = { ...current };
+            for (const field of ["chat", "sidebar"]) {
+                if (current[field]) next[field] = { ...current[field] };
+            }
+            for (const field of pendingDecode.failed) next[field].enabled = true;
+            void globalThis[key].set(next, pendingDecode).catch(() => {});
+        }
+        if (!current.chat?.enabled && !current.sidebar?.enabled) return withTraySignal();
+        if (!measured || !style.isConnected || !style.sheet || !host?.isConnected || missingScope() ||
+            (current.chat.enabled && (chat.frame.parentNode !== host || missingPaint(chat) || !host.hasAttribute(attributes.host))) ||
+            (measured.SidebarPainted && (!sidebar.frame.isConnected || missingPaint(sidebar))) ||
+            (headerCanvas && headerCanvas.parentNode!==chat.wash) || (orbit && !orbit.isConnected) || (strip && !strip.canvas.isConnected) ||
             (player && player.parentNode !== chat.art)) {
             if (!queued) sync();
-        } else if (player?.paused && !player.error && !motion.matches) playWhenVisible();
-        return measured;
+        } else if (player?.paused && !player.error && !frozen()) playWhenVisible();
+        return withTraySignal();
     }
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) schedule();
+        else if (queued) { cancelAnimationFrame(queued); queued = 0; }
+    });
     globalThis[key] = {
         layout,
-        async set(next) {
+        async set(next, retry) {
             requested = next;
+            pendingDecode = null;
+            const failed = [];
+            const round = retry ? retry.round + 1 : 0;
             for(const key of ["chat","sidebar"]) {
                 const picture=next[key];
                 if(!picture?.enabled || (key==="sidebar" && next.mode==="orbit"))continue;
@@ -909,12 +1655,14 @@
                 for (const delay of [0, 180, 650, 1500]) {
                     if (delay) await new Promise(resolve => setTimeout(resolve,delay));
                     if (requested !== next) return;
+                    if (retry && (document.hidden || forcedColors.matches)) break;
                     img = new Image();
                     img.src = picture.data.poster || picture.data;
                     try { await img.decode(); break; }
                     catch { img = null; }
                 }
-                if (!img) { picture.enabled = false; return; }
+                if (requested !== next) return;
+                if (!img) { picture.enabled = false; failed.push(key); return; }
                 picture.dimensions = { width: img.naturalWidth, height: img.naturalHeight };
                 try {
                     const sample = document.createElement("canvas");
@@ -930,6 +1678,9 @@
                 }
             }));
             if (requested !== next) return { applied: false };
+            if (failed.length && round < 2) {
+                pendingDecode = { failed, round, due: performance.now() + (round ? 6000 : 1500) };
+            }
             if (current?.chat?.data !== next.chat?.data || !next.chat?.enabled) {
                 releaseMovie();
                 for (const layer of [chat, chatJoin, sidebar, sideJoin]) {
@@ -940,6 +1691,9 @@
                 }
             }
             current = next;
+            // If hidden during a retry, keep the result and the bounded retry
+            // count. visibilitychange schedules the first visible paint.
+            if (retry && document.hidden) return { applied: false };
             return sync();
         }
     };

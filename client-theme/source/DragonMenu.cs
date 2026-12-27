@@ -5,6 +5,65 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
+// Reuse the same chart and orbit mark as the appearance center. The chart
+// is small enough to keep decoded while the tray is resident.
+static class DragonArtwork
+{
+    static readonly Lazy<Bitmap> chart=new Lazy<Bitmap>(delegate {
+        using(var stream=typeof(DragonArtwork).Assembly.GetManifestResourceStream("dragon.orbit.png")){
+            if(stream==null)return null;
+            using(var image=Image.FromStream(stream))return new Bitmap(image);
+        }
+    });
+    internal static void Sky(Graphics g,Rectangle area,bool dark)
+    {
+        if(area.Width<=0||area.Height<=0)return;
+        var left=ColorTranslator.FromHtml(dark?"#151728":"#242545");
+        var right=ColorTranslator.FromHtml("#0D1124");
+        using(var bg=new LinearGradientBrush(area,left,right,0f))g.FillRectangle(bg,area);
+        var art=chart.Value;
+        if(art==null)return;
+        int w=Math.Max(1,Math.Min((int)(area.Width*.62f),(int)(area.Height*1.55f)));
+        var box=new Rectangle(area.Right-w,area.Y,w,area.Height);
+        int h=Math.Min(art.Height,Math.Max(1,area.Height*art.Width/w));
+        int y=Math.Max(0,Math.Min(art.Height-h,(int)(art.Height*.833f)-h/2));
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.DrawImage(art,box,0,y,art.Width,h,GraphicsUnit.Pixel);
+        float t=(float)w/area.Width;
+        var join=Color.FromArgb((int)(left.R*t+right.R*(1-t)),(int)(left.G*t+right.G*(1-t)),(int)(left.B*t+right.B*(1-t)));
+        using(var fade=new LinearGradientBrush(area,left,Color.FromArgb(8,join),0f)){
+            fade.WrapMode=WrapMode.TileFlipX;
+            fade.InterpolationColors=new ColorBlend {
+                Colors=new[]{left,join,Color.FromArgb(8,join)},
+                Positions=new[]{0f,1f-t,1f}
+            };
+            g.FillRectangle(fade,area);
+        }
+    }
+    internal static void Mark(Graphics g,int x,int y,float scale)
+    {
+        var state=g.Save();
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.TranslateTransform(x,y);
+        g.ScaleTransform(scale,scale);
+        using(var disk=new SolidBrush(Color.FromArgb(98,83,203)))
+        using(var orbit=new Pen(Color.FromArgb(206,202,255),1.05f))
+        using(var gold=new SolidBrush(Color.FromArgb(255,220,156)))
+        using(var star=new GraphicsPath()){
+            g.FillEllipse(disk,-15.5f,-15.5f,31,31);
+            star.AddBezier(0,-11.5f,1.5f,-3.5f,3.5f,-1.5f,9.5f,0);
+            star.AddBezier(9.5f,0,3.5f,1.5f,1.5f,3.5f,0,11.5f);
+            star.AddBezier(0,11.5f,-1.5f,3.5f,-3.5f,1.5f,-9.5f,0);
+            star.AddBezier(-9.5f,0,-3.5f,-1.5f,-1.5f,-3.5f,0,-11.5f);
+            g.FillPath(Brushes.White,star);
+            g.RotateTransform(-28);
+            g.DrawEllipse(orbit,-18,-6,36,12);
+            g.FillEllipse(gold,13.5f,-5,4,4);
+        }
+        g.Restore(state);
+    }
+}
+
 sealed class DragonMenu : ContextMenuStrip
 {
     sealed class Masthead : ToolStripMenuItem
@@ -13,7 +72,7 @@ sealed class DragonMenu : ContextMenuStrip
         protected override void OnClick(EventArgs e) { }
     }
     readonly Masthead brand = new Masthead { Text = "Codex Dragon", AccessibleRole = AccessibleRole.StaticText };
-    readonly ToolStripMenuItem primary, native, previewItem, glasses, login, exit;
+    readonly ToolStripMenuItem focus,primary, native, previewItem, glasses, login, exit;
     readonly MenuArt art;
     string modeText = "", rayText = "";
     float scale;
@@ -21,6 +80,16 @@ sealed class DragonMenu : ContextMenuStrip
     bool darkMode, highContrast, compact;
     int Px(int n) { return (int)Math.Round(n * scale); }
 
+    string hue="dawn";
+    bool quiet;
+    public Action FocusAction;
+    public Action TasksAction;
+    public void SetLook(string tone,bool paused){
+        hue=tone;quiet=paused;
+        focus.Checked=paused;
+        focus.Text=focus.AccessibleName=paused?"恢复聊天外观":"专注阅读";
+        focus.Enabled=FocusAction!=null;
+    }
     Action launchNative;
     public Action LaunchNative {
         get { return launchNative; }
@@ -37,11 +106,15 @@ sealed class DragonMenu : ContextMenuStrip
         brand.TextAlign = ContentAlignment.MiddleLeft;
         Items.Add(brand);
         primary = Entry("启动或唤回客户端", "\uE7F4", launch);
+        Entry("任务中心", "\uE9D5", delegate{if(TasksAction!=null)TasksAction();});
         native = Entry("从官方入口启动", "\uE8A7", delegate { if (LaunchNative != null) LaunchNative(); });
         LaunchNative = null;
         Items.Add(new ToolStripSeparator());
+        focus=Entry("专注阅读","\uE890",delegate{if(FocusAction!=null)FocusAction();});
         Entry("外观设置", "\uE713", () => settings(0));
-        Entry("客户端配色", "\uE790", () => settings(7));
+        Entry("聊天设计", "\uE8BD", () => settings(8));
+        Entry("主题管家", "\uE823", () => settings(9));
+        Entry("自由搭配", "\uE790", () => settings(10));
         previewItem = Entry("预览片头", "\uE768", preview);
         Items.Add(new ToolStripSeparator());
         glasses = Entry("雷鸟眼镜", null, null);
@@ -56,7 +129,7 @@ sealed class DragonMenu : ContextMenuStrip
 
     ToolStripMenuItem Entry(string text, string icon, Action action)
     {
-        var item = new ToolStripMenuItem(text) { Tag = icon, AutoSize = false };
+        var item = new ToolStripMenuItem(text) { Tag = icon, AutoSize = false, AccessibleName=text };
         if (action != null) item.Click += delegate { action(); };
         Items.Add(item);
         return item;
@@ -79,7 +152,7 @@ sealed class DragonMenu : ContextMenuStrip
     {
         var point = Cursor.Position;
         float dpi = MonitorScale(point);
-        bool dense = Screen.FromPoint(point).WorkingArea.Height < 515 * dpi;
+        bool dense = Screen.FromPoint(point).WorkingArea.Height < 580 * dpi;
         bool contrast = SystemInformation.HighContrast;
         if (scale == dpi && compact == dense && highContrast == contrast) return;
         scale = dpi;
@@ -89,14 +162,14 @@ sealed class DragonMenu : ContextMenuStrip
         SuspendLayout();
         try {
             FreeDrawingFonts();
-            body = new Font("Microsoft YaHei UI", 13.25f * scale, GraphicsUnit.Pixel);
+            body = new Font("Microsoft YaHei UI", 13.5f * scale, GraphicsUnit.Pixel);
             emphasis = new Font(body, FontStyle.Bold);
             detail = new Font(body.FontFamily, 11.5f * scale, GraphicsUnit.Pixel);
-            title = new Font("Segoe UI Semibold", 16 * scale, GraphicsUnit.Pixel);
+            title = new Font("Segoe UI Semibold", 16.5f * scale, GraphicsUnit.Pixel);
             glyph = new Font("Segoe MDL2 Assets", 15 * scale, GraphicsUnit.Pixel);
             Font = body;
             glasses.DropDown.Font = body;
-            StyleMenu(this, Px(254));
+            StyleMenu(this, Px(contrast?298:272));
         } finally {
             ResumeLayout(true);
             if (previous != null) previous.Dispose();
@@ -113,8 +186,8 @@ sealed class DragonMenu : ContextMenuStrip
         if (highContrast) menu.RenderMode = ToolStripRenderMode.System;
         else menu.Renderer = art;
         foreach (ToolStripItem item in menu.Items) {
-            int height = compact ? 29 : 35;
-            if (item == brand) height = compact ? 43 : 54;
+            int height = compact ? 29 : 37;
+            if (item == brand) height = highContrast ? height : compact ? 53 : 69;
             else if (item == primary) height += 2;
             else if (item is ToolStripSeparator) height = compact ? 7 : 11;
             item.AutoSize = false;
@@ -138,7 +211,7 @@ sealed class DragonMenu : ContextMenuStrip
                            item.Text.StartsWith("暂停") ? "\uE769" :
                            item.Text.StartsWith("恢复") ? "\uE768" : "\uE7E8";
             }
-            StyleMenu(menu, Px(186));
+            StyleMenu(menu, Px(196));
         } finally {
             menu.ResumeLayout(true);
         }
@@ -199,12 +272,13 @@ sealed class DragonMenu : ContextMenuStrip
         public MenuArt(DragonMenu owner) { this.owner = owner; }
         public void Palette(bool dark)
         {
-            Paper = ColorTranslator.FromHtml(dark ? "#161924" : "#FAFBFF");
-            Text = ColorTranslator.FromHtml(dark ? "#F1F2FA" : "#24263B");
-            muted = ColorTranslator.FromHtml(dark ? "#B0B5CB" : "#616881");
-            line = ColorTranslator.FromHtml(dark ? "#303445" : "#E3E6F1");
-            hover = ColorTranslator.FromHtml(dark ? "#2D3048" : "#EBEAFE");
-            accent = ColorTranslator.FromHtml(dark ? "#B6ACFF" : "#594BC8");
+            Paper = ColorTranslator.FromHtml(dark ? "#1B1E2E" : "#FFFFFF");
+            Text = ColorTranslator.FromHtml(dark ? "#F2F3FC" : "#1D2038");
+            muted = ColorTranslator.FromHtml(dark ? "#B3B8D1" : "#626781");
+            line = ColorTranslator.FromHtml(dark ? "#35394F" : "#DFE1EF");
+            hover = ColorTranslator.FromHtml(dark ? "#383451" : "#EFEDFC");
+            accent=DragonBrand.Accent(owner.hue,dark);
+            hover=DragonBrand.Blend(Paper,accent,dark?.18:.09);
             disabled = ColorTranslator.FromHtml(dark ? "#757B90" : "#9299B0");
             danger = ColorTranslator.FromHtml(dark ? "#FFA4AB" : "#B5304D");
             dangerHover = ColorTranslator.FromHtml(dark ? "#3D2734" : "#FCEAF0");
@@ -256,23 +330,21 @@ sealed class DragonMenu : ContextMenuStrip
         {
             var state = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TranslateTransform(Px(26), h/2);
-            g.ScaleTransform(owner.scale, owner.scale);
-            using (var disk = new LinearGradientBrush(new Rectangle(-17,-17,34,34),
-                       Color.FromArgb(130,112,235), Color.FromArgb(67,53,161), 50f))
-            using (var orbit = new Pen(Color.FromArgb(198,217,213,255), 1.1f))
-            using (var gold = new SolidBrush(Color.FromArgb(255,222,155))) {
-                g.FillEllipse(disk, -16, -16, 32, 32);
-                g.FillPolygon(Brushes.White, new[] { new Point(0,-11), new Point(3,-3), new Point(9,0),
-                    new Point(3,3), new Point(0,11), new Point(-3,3), new Point(-9,0), new Point(-3,-3) });
-                g.RotateTransform(-27);
-                g.DrawArc(orbit, -19,-6,38,12, 335, 240);
-                g.FillEllipse(gold, 15,-5,4,4);
+            var box=new Rectangle(Px(7),Px(2),w-Px(14),h-Px(7));
+            using(var clip=new GraphicsPath()){
+                int d=Px(17);
+                clip.AddArc(box.X,box.Y,d,d,180,90);clip.AddArc(box.Right-d,box.Y,d,d,270,90);
+                clip.AddArc(box.Right-d,box.Bottom-d,d,d,0,90);clip.AddArc(box.X,box.Bottom-d,d,d,90,90);
+                clip.CloseFigure();
+                g.SetClip(clip,CombineMode.Intersect);
+                DragonArtwork.Sky(g,box,owner.darkMode);
             }
+            int y=box.Top+box.Height/2,x=Px(62);
+            DragonArtwork.Mark(g,Px(34),y,owner.scale);
+            TextRenderer.DrawText(g,owner.brand.Text,owner.title,new Rectangle(x,y-Px(21),w-x,Px(23)),Color.White,format);
+            TextRenderer.DrawText(g,(owner.quiet?"专注阅读  ·  ":"外观中心  ·  ")+typeof(DragonMenu).Assembly.GetName().Version.ToString(3),owner.detail,
+                new Rectangle(x,y+Px(2),w-x,Px(19)),Color.FromArgb(197,201,229),format);
             g.Restore(state);
-            int x = Px(50);
-            TextRenderer.DrawText(g, owner.brand.Text, owner.title, new Rectangle(x,0,w-x,h), Text, format);
-            TextRenderer.DrawText(g, "ASTRA  6.3", owner.detail, new Rectangle(0,0,w-Px(16),h), muted, format | TextFormatFlags.Right);
         }
 
         void Switch(Graphics g, int w, int h)
@@ -335,9 +407,15 @@ sealed class DragonMenu : ContextMenuStrip
                     g.Restore(state);
                     right -= Px(20);
                 }
-                int left = Px(108);
+                int left = Px(116);
+                Color hint=selected?accent:muted;
+                if(item==owner.glasses){
+                    if(text=="已连接")hint=ColorTranslator.FromHtml(owner.darkMode?"#7DE2BD":"#006C55");
+                    else if(text=="已暂停")hint=ColorTranslator.FromHtml(owner.darkMode?"#FFDC9C":"#895716");
+                    else if(text.StartsWith("连接异常")||text=="协议不兼容")hint=danger;
+                }
                 TextRenderer.DrawText(g, text, owner.detail, new Rectangle(left,0,right-left,h),
-                    selected ? accent : muted, format | TextFormatFlags.Right);
+                    hint, format | TextFormatFlags.Right);
                 right = left-Px(6);
             }
             TextRenderer.DrawText(g, item.Text, main ? owner.emphasis : owner.body,

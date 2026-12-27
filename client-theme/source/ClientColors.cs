@@ -73,6 +73,12 @@ sealed class ClientColors
     }
 
     public void Reset() { draft = new Dictionary<string,string>(original); }
+    internal ClientColors OriginalCopy()
+    {
+        var copy = (ClientColors)MemberwiseClone();
+        copy.Reset();
+        return copy;
+    }
 
     public string Get(bool dark, string key)
     {
@@ -85,7 +91,8 @@ sealed class ClientColors
         string id = Id(dark,key);
         if (!keys.ContainsKey(id) || !Valid(key,value)) throw new ArgumentException("配色格式无效。");
         if (key=="accent") draft[Id(dark,"accentSource")] = "custom";
-        draft[id] = value.StartsWith("#") ? value.ToUpperInvariant() : value;
+        draft[id] = key=="contrast" ? Int32.Parse(value).ToString(System.Globalization.CultureInfo.InvariantCulture) :
+            value.StartsWith("#") ? value.ToUpperInvariant() : value;
     }
 
     sealed class Layout
@@ -94,26 +101,63 @@ sealed class ClientColors
         public readonly Dictionary<string,int> Headers = new Dictionary<string,int>();
     }
 
+    // A nested array item such as [1] is not a new table. Track only the
+    // brackets outside single-line TOML strings and comments, never the data.
+    static int ArrayDepth(string line,int depth)
+    {
+        char quote='\0';
+        for(int i=0;i<line.Length;i++)
+        {
+            char c=line[i];
+            if(quote!='\0')
+            {
+                if(quote=='"' && c=='\\') i++;
+                else if(c==quote) quote='\0';
+                continue;
+            }
+            if(c=='#') break;
+            if(c=='"' || c=='\'') quote=c;
+            else if(c=='[') depth++;
+            else if(c==']' && --depth<0) throw Unsupported();
+        }
+        if(quote!='\0') throw Unsupported();
+        return depth;
+    }
+
     Dictionary<string,string> Parse(string raw, Layout layout)
     {
         if (raw.Contains("\"\"\"") || raw.Contains("'''"))
             throw new InvalidDataException("配置含多行字符串，请在 Codex 内调整配色。");
         var values = keys.ToDictionary(p=>p.Key,p=>(string)null);
         string section="";
+        int depth=0;
         var lines = raw.TrimStart('\uFEFF').Split('\n');
         for(int i=0;i<lines.Length;i++)
         {
             string line=lines[i].TrimEnd('\r');
+            if(depth>0)
+            {
+                depth=ArrayDepth(line,depth);
+                continue;
+            }
             if(line.TrimStart().StartsWith("["))
             {
                 var header=Table.Match(line);
                 section=header.Success ? header.Groups[1].Value : "";
-                if(layout!=null && header.Success) layout.Headers[section]=i;
+                if(layout!=null && header.Success) {
+                    if (section.StartsWith("desktop.appearance") && layout.Headers.ContainsKey(section)) throw Unsupported();
+                    layout.Headers[section]=i;
+                }
                 if(!header.Success && line.Contains("appearance") && line.Contains("ChromeTheme")) throw Unsupported();
                 continue;
             }
             if (line.TrimStart().StartsWith("#")) continue;
-            if ((section=="desktop" || section=="") && Regex.IsMatch(line,@"^\s*(?:desktop\.)?appearance(Light|Dark)ChromeTheme\b"))
+            if(line.IndexOf('[')>=0 || line.IndexOf(']')>=0) depth=ArrayDepth(line,0);
+            // Never append a table to an inline table or a dotted key.
+            // TOML allows whitespace around dots and quoted key segments.
+            if (section=="" && Regex.IsMatch(line,@"^\s*['""]?desktop['""]?\s*=")) throw Unsupported();
+            if ((section=="desktop" || section=="") &&
+                Regex.IsMatch(line,@"^\s*(?:['""]?desktop['""]?\s*\.\s*)?['""]?appearance(Light|Dark)ChromeTheme\b"))
                 throw Unsupported();
             if (!section.StartsWith("desktop.appearance") && section!="desktop") continue;
             var match = Assignment.Match(line);
@@ -123,7 +167,7 @@ sealed class ClientColors
             if (id=="desktop.appearanceTheme" && layout==null) Mode = v;
             if (!keys.ContainsKey(id))
             {
-                if (section.EndsWith("ChromeTheme") && Regex.IsMatch(line,@"^\s*semanticColors\b")) throw Unsupported();
+                if (section.EndsWith("ChromeTheme") && Regex.IsMatch(line,@"^\s*['""]?semanticColors\b")) throw Unsupported();
                 if ((section.EndsWith("ChromeTheme") || section.EndsWith(".semanticColors")) &&
                     Regex.IsMatch(line,@"^\s*['""]?(accent|surface|ink|skill|diffAdded|diffRemoved|accentSource|contrast)\b")) throw Unsupported();
                 continue;
@@ -132,6 +176,7 @@ sealed class ClientColors
             values[id]=v.StartsWith("#") ? v.ToUpperInvariant() : v;
             if (layout!=null) layout.Rows[id]=i;
         }
+        if(depth!=0) throw Unsupported();
         return values;
     }
 

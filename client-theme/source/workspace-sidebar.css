@@ -1,0 +1,136 @@
+/* The wash belongs to the wallpaper, behind every control and the resize
+   handle. Keep the detached flyout's existing background color and blur. */
+:scope {
+    --dragon-rail-light: color-mix(in srgb, var(--dragon-iris) calc(35% * var(--dragon-alpha)), transparent);
+    --dragon-rail-gold: color-mix(in srgb, var(--dragon-metal) calc(74% * var(--dragon-alpha)), transparent);
+    --dragon-rail-glass: color-mix(in srgb, var(--dragon-iris) calc(10% * var(--dragon-alpha)), transparent);
+    --dragon-rail-ink: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(53% * var(--dragon-alpha)));
+    --dragon-rail-tint: color-mix(in srgb, var(--dragon-glow) calc(10% * var(--dragon-alpha)), transparent);
+    --dragon-rail-paper: color-mix(in srgb, var(--dragon-base) calc(41% * var(--dragon-alpha)), transparent);
+    --dragon-rail-wash:
+        linear-gradient(180deg, transparent, var(--dragon-rail-light) 6%, var(--dragon-rail-gold) 14%, var(--dragon-rail-light) 30%, transparent 58%, var(--dragon-rail-light) 85%, var(--dragon-rail-gold) 93%, transparent),
+        radial-gradient(ellipse 95% 22% at 0 0, var(--dragon-rail-tint), transparent),
+        radial-gradient(ellipse 90px 130px at 100% 14%, var(--dragon-rail-glass), transparent),
+        radial-gradient(ellipse 94% 23% at 81% 96%, var(--dragon-rail-glass), transparent),
+        linear-gradient(90deg, transparent, var(--dragon-rail-paper) 16% 57%, transparent 104%);
+}
+:scope [id="dragon-sidebar-wallpaper"].dragon-wallpaper-layer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+:scope [id="dragon-sidebar-wallpaper"].dragon-wallpaper-layer::after,
+:scope[data-dragon-floating-sidebar] {
+    background-image: var(--dragon-rail-wash) !important;
+    background-size: 1px 100%, auto, auto, auto, auto;
+    background-position: right center;
+    background-repeat: no-repeat;
+}
+
+/* The chart is part of the shared wallpaper only. Do not paint over a
+   dedicated sidebar picture, the orbit animation or a detached flyout. */
+@media (min-height: 680px) {
+    :scope[data-dragon-wallpaper-shared] [id="dragon-sidebar-wallpaper"]:not(:has(canvas,video))::before {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+        inset: auto 0 42px;
+        height: min(23%, 220px);
+        background: linear-gradient(116deg, transparent, var(--dragon-iris) 32%, var(--dragon-metal) 67%, var(--dragon-iris));
+        opacity: calc(.32 * var(--dragon-alpha));
+        mask: var(--dragon-vignette, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 204'%3E%3Cg fill='none' stroke='black' stroke-width='.8'%3E%3Cpath d='M-8 183Q180 164 283 38M77 200Q196 167 281 62' opacity='.72'/%3E%3Cpath d='M6 108Q140 194 289 140M42 204Q93 90 286 61' opacity='.55'/%3E%3Cpath d='M-4 176Q177 157 285 31' stroke-dasharray='1 5'/%3E%3Cpath d='M64 147L113 119 157 139 206 72 228 92 203 105 206 72' opacity='.78'/%3E%3Ccircle cx='206' cy='72' r='12'/%3E%3Ccircle cx='206' cy='72' r='18' stroke-dasharray='1 4'/%3E%3Ccircle cx='113' cy='119' r='5'/%3E%3C/g%3E%3Cpath d='M206 56Q207 71 222 72Q207 73 206 88Q205 73 190 72Q205 71 206 56M113 111Q114 118 121 119Q114 120 113 127Q112 120 105 119Q112 118 113 111M157 133L159 137 163 139 159 141 157 145 155 141 151 139 155 137ZM244 35l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z'/%3E%3Ccircle cx='228' cy='92' r='2'/%3E%3Ccircle cx='203' cy='105' r='1.8'/%3E%3Ccircle cx='64' cy='147' r='2.5'/%3E%3Ccircle cx='142' cy='78' r='1.5'/%3E%3Ccircle cx='250' cy='133' r='1.5'/%3E%3C/svg%3E")) right bottom / contain no-repeat;
+    }
+}
+
+/* Keep the native heading's action buttons and sticky scroll mask intact. */
+[data-sidebar-primary-navigation], [data-sidebar-sticky-heading] {
+    background-image:
+        radial-gradient(ellipse closest-side, var(--dragon-rail-gold), transparent),
+        radial-gradient(ellipse closest-side, var(--dragon-rail-gold), transparent),
+        linear-gradient(90deg, transparent, var(--dragon-rail-light) 14%, var(--dragon-rail-gold) 31%, var(--dragon-rail-light) 49%, transparent);
+    background-size: 13px 2px, 2px 7px, 100% 1px;
+    background-position: left 31% bottom 2.5px, 31% bottom, center bottom 3px;
+    background-repeat: no-repeat;
+}
+[data-sidebar-sticky-heading] {
+    background-size: 13px 2px, 2px 7px, 80% 1px;
+    background-position: left 45% bottom 2.5px, 45% bottom, right bottom 3px;
+}
+[data-app-action-sidebar-section-toggle]:not(:disabled,[aria-disabled="true"],[data-sidebar-drag-cover] *) {
+    color: var(--dragon-rail-ink);
+}
+[data-sidebar-primary-navigation] :is(button,a)[data-sidebar-cycle-item]:not(:disabled,[aria-disabled="true"],[data-sidebar-drag-cover] *) > svg:first-child {
+    color: var(--dragon-rail-ink);
+}
+[data-sidebar-profile]:not([data-sidebar-sweep], :disabled, [aria-disabled="true"], [aria-expanded="true"], :focus-visible) {
+    background-image: linear-gradient(110deg, var(--dragon-rail-glass), transparent 52%, var(--dragon-rail-tint));
+    box-shadow: inset 0 0 0 1px var(--dragon-rail-glass), inset 0 1px 0 var(--dragon-rail-light);
+}
+
+/* Both row renderers expose their own selection state. Keep the native
+   menu controls, thread status, drop target and keyboard outline. */
+:is([data-sidebar-cycle-item], [data-sidebar-destination], [data-sidebar-archive-thread-id],
+    [data-sidebar-project-mode], [data-sidebar-project-destination], [data-app-action-sidebar-project-row],
+    [data-app-action-sidebar-thread-row], .sidebar-item,
+    [data-sidebar-profile], [data-sidebar-primary-navigation] > button):not(
+        [inert] *, [data-sidebar-thread-drag-overlay] *, [data-sidebar-drag-cover] *, :disabled, [aria-disabled="true"],
+        [data-sidebar-archive-motion="exiting"] *, [data-sidebar-row-menu-open], [data-state="open"],
+        [data-sidebar-thread-actions-disabled="true"], [data-tab-drop], [data-file-drop-active="true"],
+        [data-sidebar-sweep], [data-app-action-sidebar-thread-selected="true"]:not([aria-current="page"])) {
+    &:is([data-sidebar-project-mode], [data-sidebar-project-destination], [data-app-action-sidebar-project-row]) > svg:first-child {
+        color: var(--dragon-rail-ink);
+    }
+    &:is([data-sidebar-project-mode], [data-sidebar-project-destination], [data-app-action-sidebar-project-row]):is(
+        [aria-expanded="true"], [data-app-action-sidebar-project-collapsed="false"]) {
+        background-image:
+            linear-gradient(transparent, var(--dragon-rail-gold), transparent),
+            linear-gradient(90deg, transparent, var(--dragon-rail-light) 8%, transparent 72%),
+            linear-gradient(108deg, var(--dragon-rail-glass), var(--dragon-rail-tint) 32%, transparent 86%);
+        background-position: 4px center, left top, left top;
+        background-size: 2px 65%, 100% 1px, auto;
+        background-repeat: no-repeat;
+    }
+    &:is(:hover, :focus-within):not([aria-current="page"],[data-app-action-sidebar-thread-active="true"],:focus-visible) {
+        box-shadow: inset 0 0 0 1px var(--dragon-rail-light);
+        &:not([aria-expanded="true"], [data-app-action-sidebar-project-collapsed="false"]) {
+            background-image: linear-gradient(104deg, var(--dragon-rail-glass), transparent 118%);
+        }
+    }
+    &:is([aria-current="page"],[data-app-action-sidebar-thread-active="true"]) {
+        border-radius:var(--dragon-rail-radius);
+        --dragon-mark: color-mix(in srgb, var(--dragon-metal) calc(95% * var(--dragon-alpha)), transparent);
+        background-image:
+            var(--dragon-detail),
+            radial-gradient(ellipse closest-side, var(--dragon-mark), transparent),
+            radial-gradient(ellipse closest-side, var(--dragon-mark), transparent),
+            linear-gradient(0deg, transparent, var(--dragon-rail-gold) 25%, var(--dragon-mark) 50%, var(--dragon-rail-gold) 75%, transparent),
+            linear-gradient(90deg, transparent, var(--dragon-rail-gold) 14%, var(--dragon-rail-light) 38%, transparent 91%),
+            radial-gradient(ellipse 28% 82% at 100% 113%, var(--dragon-rail-light), transparent),
+            linear-gradient(107deg, color-mix(in srgb, var(--dragon-iris) calc(26% * var(--dragon-alpha)), transparent),
+                var(--dragon-rail-glass) 54%, var(--dragon-rail-tint)),
+            linear-gradient(var(--dragon-rail-paper), var(--dragon-rail-paper));
+        background-size: var(--dragon-size),10px 3px, 4px 14px, 1px 92%, 100% 1px, auto, auto, auto;
+        background-position: center bottom, left center, 3px center, 4.5px center, center top, center, center, center;
+        background-repeat: repeat-x,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,no-repeat;
+        &:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--dragon-rail-light), inset 0 -2px var(--dragon-rail-glass); }
+        &:is(:hover, :focus-within):not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--dragon-rail-gold); }
+    }
+}
+
+[data-app-action-sidebar-thread-row]:not([data-sidebar-drag-cover] *,[aria-disabled=true],[inert] *) {
+    & :is(time,[data-sidebar-timestamp]):not([data-tone],[role],[aria-live]) {
+        font-variant-numeric:tabular-nums;
+        text-decoration-color:var(--dragon-line);
+    }
+    &:is(:hover,:focus-within,[aria-current=page]) :is(time,[data-sidebar-timestamp]):not([data-tone],[role],[aria-live]) {
+        box-shadow:inset 0 -1px var(--dragon-key);
+    }
+}
+:scope[data-dragon-motif=voyage] [data-sidebar-sticky-heading] {
+    background-image:var(--dragon-detail),linear-gradient(140deg,var(--dragon-rail-glass),transparent 70%);
+    background-size:var(--dragon-size),auto;
+    background-repeat:repeat-x,no-repeat;
+    background-position:bottom,center;
+}

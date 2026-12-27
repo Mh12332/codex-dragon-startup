@@ -12,7 +12,8 @@ cpSync(process.execPath, join(target, 'node.exe'));
 cpSync(join(node, 'LICENSE'), join(target, 'NODE-LICENSE.txt'));
 for (const file of [
   'README.md', 'LICENSE', 'package.json', 'brief.mjs', 'live.mjs', 'progress.json',
-  'sessions.mjs', 'tasks.mjs', 'verify-sessions.mjs', 'verify-progress.mjs', 'verify-turn.mjs',
+  'sessions.mjs', 'tasks.mjs', 'progress-bridge.mjs',
+  'verify-sessions.mjs', 'verify-progress.mjs', 'verify-turn.mjs', 'verify-privacy.mjs',
   'gateway/deck.mjs', 'gateway/server.mjs', 'gateway/voice.mjs',
   'src/layout.ts', 'src/protocol.ts', 'reader.ps1', 'verify.mjs', 'verify-brief.mjs'
 ]) cpSync(join(source, file), join(target, file));
@@ -32,6 +33,6 @@ function copyPackage(name) {
 for (const name of ['qrcode', 'selfsigned', 'ws']) copyPackage(name);
 // With stdin closed the bridge loads its modules and layout, then exits before pairing.
 execFileSync(join(target, 'node.exe'), ['live.mjs'], {
-  cwd: target, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 15000
+  cwd: target, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 60000
 });
 console.log('RayNeo runtime packages:', copied.size);

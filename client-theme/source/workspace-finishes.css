@@ -1,0 +1,58 @@
+/* Hand-cut surface details. Avoid backdrop filters on scrollable panes.
+   These definitions have no effect outside the four verified roots. */
+[data-dragon-tone] {
+    --dragon-radius: 17px;
+    --dragon-rail-radius: 10px;
+    --dragon-key: color-mix(in srgb,var(--dragon-iris) calc(42% * var(--dragon-alpha)),transparent);
+    --dragon-line: color-mix(in srgb,var(--dragon-iris) calc(20% * var(--dragon-alpha)),transparent);
+    --dragon-thin: color-mix(in srgb,var(--dragon-glow) calc(9% * var(--dragon-alpha)),transparent);
+    --dragon-detail: linear-gradient(95deg,transparent 4%,var(--dragon-key),transparent 89%);
+    --dragon-size: 100% 2px;
+}
+[data-dragon-motif=voyage] {
+    --dragon-radius: 24px 24px 24px 8px;
+    --dragon-rail-radius: 12px 23px 23px 12px;
+    --dragon-detail: radial-gradient(ellipse 13px 6px at 50% -1px,transparent 77%,var(--dragon-key) 81% 91%,transparent 96%);
+    --dragon-size: 26px 8px;
+}
+[data-dragon-motif=radio] {
+    --dragon-radius: 16px 16px 6px 6px;
+    --dragon-detail: repeating-linear-gradient(90deg,var(--dragon-key) 0 2px,transparent 2px 5px,var(--dragon-line) 5px 7px,transparent 7px 11px);
+    --dragon-size: 100% 5px;
+}
+[data-dragon-motif=luna] {
+    --dragon-radius: 6px 18px 6px 18px;
+    --dragon-rail-radius: 4px 13px;
+    --dragon-detail: repeating-linear-gradient(90deg,var(--dragon-key) 0 1px,transparent 1px 9px);
+    --dragon-size: 100% 4px;
+}
+[data-dragon-motif=koi], [data-dragon-motif=paper] {
+    --dragon-radius: 4px 13px 4px 5px;
+    --dragon-rail-radius: 5px;
+    --dragon-detail: repeating-linear-gradient(154deg,var(--dragon-line) 0 1px,transparent 1px 4px);
+    --dragon-size: 100% 7px;
+}
+[data-dragon-motif=soda], [data-dragon-motif=ripple] {
+    --dragon-radius: 26px;
+    --dragon-rail-radius: 20px;
+    --dragon-detail: radial-gradient(circle 3px at 50% 35%,transparent 54%,var(--dragon-key) 61% 84%,transparent 93%);
+    --dragon-size: 20px 8px;
+}
+[data-dragon-motif=kite] {
+    --dragon-radius: 22px 4px;
+    --dragon-rail-radius: 14px 5px;
+    --dragon-detail: repeating-linear-gradient(126deg,var(--dragon-key) 0 7px,transparent 7px 15px,var(--dragon-thin) 15px 22px,transparent 22px 36px);
+    --dragon-size: 100% 3px;
+}
+[data-dragon-motif=sakura] {
+    --dragon-radius: 8px 22px;
+    --dragon-rail-radius: 6px 15px;
+    --dragon-detail: radial-gradient(ellipse 2.8px 1.8px at center,var(--dragon-key) 74%,transparent);
+    --dragon-size: 11px 5px;
+}
+[data-dragon-tone][data-dragon-pixel] {
+    --dragon-radius: 5px;
+    --dragon-rail-radius: 4px;
+    --dragon-detail: conic-gradient(var(--dragon-key) 25%, transparent 0 50%,var(--dragon-line) 0 75%,transparent 0);
+    --dragon-size: 8px 6px;
+}

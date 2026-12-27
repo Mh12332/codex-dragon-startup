@@ -13,41 +13,142 @@ sealed class ChatWallpaper
 {
     readonly string settings;
     readonly string defaultImage;
+    readonly Lazy<ThemeLibrary> library;
+    internal ThemeLibrary Library { get { return library.Value; } }
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    string BackupFile { get { return settings + ".bak"; } }
+    string original;
+    bool loaded, damaged, readFailed;
+    internal bool RecoveryPending { get { return damaged && loaded; } }
+    DragonContext.Preferences previous = new DragonContext.Preferences();
+    internal bool HasBackup { get { return File.Exists(BackupFile); } }
+    internal string BackupStatus { get; private set; }
 
     public ChatWallpaper(string folder, string defaultImage)
     {
         settings = Path.Combine(folder, "chat-wallpaper.json");
         this.defaultImage = defaultImage;
+        library = new Lazy<ThemeLibrary>(() => new ThemeLibrary(this, folder, defaultImage));
+        BackupStatus = "保存修改时会自动备份上一份外观设置。";
     }
 
-    public Options Read(DragonContext.Preferences legacy)
+    static void RejectLink(string path)
     {
-        var value = new Options { Enabled = false };
-        if (File.Exists(settings))
-        {
-            value = json.Deserialize<Options>(File.ReadAllText(settings)) ?? value;
-            if (value.Sidebar == null) value.Sidebar = new PictureOptions { Strength = 18 };
-        }
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("外观设置或缓存使用了链接，已停止操作。");
+    }
+
+    static string Snapshot(string path)
+    {
+        if (!File.Exists(path)) return null;
+        RejectLink(path);
+        if (new FileInfo(path).Length > 2 * 1024 * 1024) throw new IOException("外观设置文件过大，已保留原文件。");
+        return File.ReadAllText(path);
+    }
+
+    Options Parse(string text, DragonContext.Preferences legacy)
+    {
+        var value = text == null ? new Options { Enabled = false } : json.Deserialize<Options>(text);
+        if (value == null) throw new InvalidDataException("外观设置为空。");
+        if (value.AppearanceVersion > 2) throw new NotSupportedException("此设置由更高版本创建，请升级后再修改。");
+        if (value.Sidebar == null) value.Sidebar = new PictureOptions { Strength = 18 };
         if (value.IntroMode == null) value.IntroMode = legacy.Animate ? "full" : "off";
         if (value.AudioMode == null) value.AudioMode = legacy.SoundEnabled ? "all" : "mute";
         if (!value.TopLight.HasValue) value.TopLight = legacy.DecorateChrome;
         if (!value.AppearanceVersion.HasValue && legacy.DecorateChrome && value.SidebarMode == "off")
             value.SidebarMode = "art";
         ThemeFile.Normalize(value);
+        // Only settings contain local paths. A portable theme still has encoded
+        // media at normalization time. Recover before the preview opens a path.
+        foreach (string image in new[] { value.Image, value.Sidebar.Image })
+            if (!String.IsNullOrEmpty(image) && image.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+                throw new InvalidDataException("壁纸路径含有无效字符。");
         return value;
+    }
+
+    internal Options ReadBackup()
+    {
+        var text = Snapshot(BackupFile);
+        if (text == null) throw new IOException("没有找到上一次的外观设置。");
+        return Parse(text, previous);
+    }
+
+    public Options Read(DragonContext.Preferences legacy)
+    {
+        loaded = false;
+        readFailed = true;
+        BackupStatus = "未能读取外观设置，已保留原文件。请检查访问权限和版本。";
+        previous = legacy;
+        original = Snapshot(settings);
+        Options result;
+        try
+        {
+            result = Parse(original, legacy);
+            damaged = false;
+            BackupStatus = HasBackup ? "已保留上次保存前的外观设置，客户端配色不在备份中。" :
+                "保存修改时会自动备份上一份外观设置。";
+        }
+        catch (NotSupportedException) { throw; }
+        catch (Exception)
+        {
+            damaged = true;
+            try
+            {
+                result = ReadBackup();
+                BackupStatus = "外观设置损坏，已载入上次备份。下次保存会另存损坏的原文件。";
+            }
+            catch (Exception)
+            {
+                result = Parse(null, legacy);
+                BackupStatus = "外观设置损坏，暂用默认设置。下次保存会另存损坏的原文件。";
+            }
+        }
+        loaded = true;
+        readFailed = false;
+        return result;
+    }
+
+    internal void EnsureCurrent()
+    {
+        if (readFailed) throw new IOException(BackupStatus);
+        if (!loaded) Read(previous);
+        if (Snapshot(settings) != original)
+            throw new IOException("外观设置已被其他程序更改，已保留磁盘上的版本。请重启龙娘工具后再修改。");
     }
 
     public void Save(Options value)
     {
-        value.AppearanceVersion = 2;
-        value.Image = CacheImage(value.Image);
-        value.Sidebar.Image = CacheImage(value.Sidebar.Image);
+        EnsureCurrent();
+        var next = json.Deserialize<Options>(json.Serialize(value));
+        next.AppearanceVersion = 2;
+        next.Image = CacheImage(next.Image);
+        next.Sidebar.Image = CacheImage(next.Sidebar.Image);
         Directory.CreateDirectory(Path.GetDirectoryName(settings));
-        var temporary = settings + ".tmp";
-        File.WriteAllText(temporary, json.Serialize(value));
-        if (File.Exists(settings)) File.Replace(temporary, settings, null);
-        else File.Move(temporary, settings);
+        var text = json.Serialize(next);
+        var token = Guid.NewGuid().ToString("N");
+        var temporary = settings + "." + token + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, text);
+            var backup = damaged ? settings + "." + token + ".damaged" : BackupFile;
+            if (File.Exists(backup)) RejectLink(backup);
+            // Different installations can share the same per-user settings.
+            // Serialize only the final read/replace, not media validation.
+            using (new FileStream(settings+".lock",FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose))
+            {
+                EnsureCurrent();
+                if (original != null) File.Replace(temporary, settings, backup);
+                else File.Move(temporary, settings);
+            }
+            original = text;
+            if (damaged) BackupStatus = "已保存新设置，损坏的原文件已另存为 .damaged。";
+            else if (HasBackup) BackupStatus = "已保留上次保存前的外观设置，客户端配色不在备份中。";
+            damaged = false;
+            value.AppearanceVersion = next.AppearanceVersion;
+            value.Image = next.Image;
+            value.Sidebar.Image = next.Sidebar.Image;
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     public Options Configure(Options current, Func<string> status, Action<IntPtr,string,string> previewIntro)
@@ -63,10 +164,35 @@ sealed class ChatWallpaper
 
     internal string CleanCache(Options current, Options draft, bool remove)
     {
+        if(!System.Threading.Monitor.TryEnter(ThemeAutomation.MediaGate))return "主题正在切换，请稍后再清理。";
+        try { return InspectCache(current, draft, remove); }
+        catch (IOException) { return "壁纸缓存暂时无法访问，请稍后重试。"; }
+        catch (UnauthorizedAccessException) { return "没有访问壁纸缓存的权限。"; }
+        finally { System.Threading.Monitor.Exit(ThemeAutomation.MediaGate); }
+    }
+
+    string InspectCache(Options current, Options draft, bool remove)
+    {
         var folder = Path.Combine(Path.GetDirectoryName(settings), "wallpapers");
         if (!Directory.Exists(folder)) return "缓存为空";
         if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return "缓存目录是链接，已跳过";
-        var keep = new[] { current.Image, current.Sidebar.Image, draft.Image, draft.Sidebar.Image };
+        if (!loaded || Snapshot(settings) != original) return "请重新读取设置后再清理壁纸缓存。";
+        if (damaged) return "请先保存恢复后的设置，再清理壁纸缓存。";
+        var keep = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { current.Image, current.Sidebar.Image, draft.Image, draft.Sidebar.Image };
+        ThemeAutomation.Keep(keep,current.LocalPlan);
+        if(draft.LocalPlan!=current.LocalPlan)ThemeAutomation.Keep(keep,draft.LocalPlan);
+        if (HasBackup)
+        {
+            try
+            {
+                var backup = ReadBackup();
+                ThemeAutomation.Keep(keep,backup.LocalPlan);
+                keep.Add(backup.Image);
+                keep.Add(backup.Sidebar.Image);
+            }
+            catch (Exception) { return "无法确认备份中使用的壁纸，已跳过清理。"; }
+        }
         long bytes = 0;
         foreach (var dir in new DirectoryInfo(folder).GetDirectories())
         {
@@ -75,7 +201,7 @@ sealed class ChatWallpaper
             foreach (var file in dir.GetFiles())
             {
                 if ((file.Attributes & FileAttributes.ReparsePoint) != 0 ||
-                    keep.Contains(file.FullName, StringComparer.OrdinalIgnoreCase)) continue;
+                    keep.Contains(file.FullName) || !new[]{".png",".jpg",".jpeg",".mp4"}.Contains(file.Extension,StringComparer.OrdinalIgnoreCase)) continue;
                 long size = file.Length;
                 if (remove) file.Delete();
                 bytes += size;
@@ -91,16 +217,25 @@ sealed class ChatWallpaper
         try
         {
             var path = Path.Combine(Path.GetDirectoryName(settings), "chat-wallpaper-layout.json");
-            if (File.Exists(path))
-                return json.Deserialize<CropMetrics>(File.ReadAllText(path)) ?? new CropMetrics();
+            if (File.Exists(path) && new FileInfo(path).Length < 65536)
+            {
+                RejectLink(path);
+                var metrics = json.Deserialize<CropMetrics>(File.ReadAllText(path));
+                if (metrics != null && metrics.SharedWidth > 0 && metrics.SharedHeight > 0)
+                    return metrics;
+            }
         }
-        catch (IOException) { }
-        catch (ArgumentException) { }
+        // JavaScriptSerializer can throw plain Exception for numeric fields.
+        // The disposable layout cache must not prevent opening the editor.
+        catch (Exception) { }
         return new CropMetrics();
     }
 
     public sealed class CropMetrics
     {
+        public int RenderMs { get; set; }
+        public int PaintCount { get; set; }
+        public bool Economy { get; set; }
         public int ChatWidth { get; set; }
         public int ChatHeight { get; set; }
         public int SideWidth { get; set; }
@@ -123,21 +258,47 @@ sealed class ChatWallpaper
         }
     }
 
-    internal string CacheImage(string path)
+    static string MediaExtension(string path)
+    {
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        return extension == ".jpeg" ? ".jpg" : extension;
+    }
+
+    internal string CacheImage(string path, bool imported = false)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return path;
         using (var input = File.OpenRead(path))
         using (var sha = SHA256.Create())
         {
             var hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-            var folder = Path.Combine(Path.GetDirectoryName(settings), "wallpapers", hash);
-            var cached = Path.Combine(folder, Path.GetFileName(path));
-            if (File.Exists(cached)) return cached;
+            var root = Path.Combine(Path.GetDirectoryName(settings), "wallpapers");
+            Directory.CreateDirectory(root);
+            RejectLink(root);
+            var folder = Path.Combine(root, hash);
             Directory.CreateDirectory(folder);
-            var temporary = cached + ".tmp";
-            input.Position = 0;
-            using (var output = File.Create(temporary)) input.CopyTo(output);
-            File.Move(temporary, cached);
+            RejectLink(folder);
+            // Imported filenames are random temporary names. Reuse a verified
+            // copy of the same content, including caches created by 2.4.
+            var cached = Path.Combine(folder, imported ? "theme" + Path.GetExtension(path) : Path.GetFileName(path));
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                if (MediaExtension(file) != MediaExtension(path)) continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
+                if (String.Equals(path, file, StringComparison.OrdinalIgnoreCase)) return file;
+                if (new FileInfo(file).Length != input.Length) continue;
+                using (var candidate = File.OpenRead(file))
+                    if (BitConverter.ToString(sha.ComputeHash(candidate)).Replace("-", "").ToLowerInvariant() == hash)
+                        return file;
+            }
+            if (File.Exists(cached)) cached = Path.Combine(folder, Guid.NewGuid().ToString("N") + Path.GetExtension(path));
+            var temporary = cached + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                input.Position = 0;
+                using (var output = File.Create(temporary)) input.CopyTo(output);
+                File.Move(temporary, cached);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
             return cached;
         }
     }
@@ -154,6 +315,15 @@ sealed class ChatWallpaper
         public int Zoom { get; set; }
         public string FadeMode { get; set; }
         public string FadeColor { get; set; }
+
+        internal PictureOptions CopyPicture() { return (PictureOptions)MemberwiseClone(); }
+        internal bool SamePicture(PictureOptions next)
+        {
+            return next != null && next.Image == Image && next.Enabled == Enabled &&
+                next.Strength == Strength && next.Blur == Blur && next.Contain == Contain &&
+                next.CropX == CropX && next.CropY == CropY && next.Zoom == Zoom &&
+                next.FadeMode == FadeMode && next.FadeColor == FadeColor;
+        }
 
         public PictureOptions()
         {
@@ -190,7 +360,39 @@ sealed class ChatWallpaper
         public bool RepairIcon { get; set; }
         public bool DarkStudio { get; set; }
         public bool Glint { get; set; }
+        public string Crown { get; set; }
+        public string CrownHue { get; set; }
+        public string WorkspaceStyle { get; set; }
+        public bool PortraitFrame { get; set; }
+        public int PortraitScale { get; set; }
+        public string Motif { get; set; }
+        public string HeaderMotif { get; set; }
+        public string NavigationMotif { get; set; }
+        public string ComposerMotif { get; set; }
+        public string MessageMotif { get; set; }
+        public string Companion { get; set; }
+        public string ActivityPosition { get; set; }
+        // Local consent. A portable look must never opt a user into a
+        // separate session or a summary of other workspaces.
+        public bool TaskOverview { get; set; }
+        public bool TaskAlerts { get; set; }
+        // Read legacy options without enabling any new page attachment.
+        public bool TaskToolOnly { get; set; }
+        public string Energy { get; set; }
+        public bool ThemeIntro { get; set; }
+        public bool PixelTrim { get; set; }
+        public bool FocusFade { get; set; }
+        public int DecorIntensity { get; set; }
+        public bool StyleMessages { get; set; }
+        public bool StyleComposer { get; set; }
+        public bool StyleNavigation { get; set; }
         public int? AppearanceVersion { get; set; }
+        // Local provenance only. Theme files never carry another library's ID.
+        public string LocalPlan { get; set; }
+        public string LibraryId { get; set; }
+        // A native preset suspends the intro. An explicit "off" is a
+        // preference too. Null denotes a pre-fix preset or no suspension.
+        public string IntroBeforeNative { get; set; }
         public string IntroMode { get; set; }
         public string AudioMode { get; set; }
         public bool? TopLight { get; set; }
@@ -198,12 +400,50 @@ sealed class ChatWallpaper
         public string SidebarMode { get; set; }
         public PictureOptions Sidebar { get; set; }
 
+        internal Options Copy()
+        {
+            var copy = (Options)MemberwiseClone();
+            copy.ShortenRepeats = ShortenRepeats;
+            copy.Sidebar = Sidebar.CopyPicture();
+            return copy;
+        }
+        // Slider and drag handlers should never serialize the settings on each tick.
+        internal bool SameAs(Options other)
+        {
+            return SameAs(other,true);
+        }
+        internal bool SameAs(Options other,bool includeTaskSettings)
+        {
+            return SamePicture(other) && Sidebar.SamePicture(other.Sidebar) &&
+                Reading == other.Reading && ReadWidth == other.ReadWidth && Edge == other.Edge &&
+                OrbitOpacity == other.OrbitOpacity && ArtOpacity == other.ArtOpacity && ArtScale == other.ArtScale &&
+                Frost == other.Frost && Light == other.Light && Music == other.Music && Voice == other.Voice &&
+                Effects == other.Effects && RepeatMinutes == other.RepeatMinutes && ShortenRepeats == other.ShortenRepeats &&
+                HoldMs == other.HoldMs && NativeLaunch == other.NativeLaunch && RepairIcon == other.RepairIcon &&
+                DarkStudio == other.DarkStudio && Glint == other.Glint && AppearanceVersion == other.AppearanceVersion &&
+                HeaderMotif == other.HeaderMotif && NavigationMotif == other.NavigationMotif &&
+                ComposerMotif == other.ComposerMotif && MessageMotif == other.MessageMotif &&
+                (!includeTaskSettings || (TaskOverview == other.TaskOverview && TaskAlerts == other.TaskAlerts &&
+                    Companion == other.Companion && ActivityPosition == other.ActivityPosition && TaskToolOnly == other.TaskToolOnly)) &&
+                Energy == other.Energy && PixelTrim == other.PixelTrim && ThemeIntro == other.ThemeIntro &&
+                Crown == other.Crown && CrownHue == other.CrownHue &&
+                PortraitScale == other.PortraitScale && Motif == other.Motif && FocusFade == other.FocusFade && DecorIntensity == other.DecorIntensity &&
+                PortraitFrame == other.PortraitFrame && WorkspaceStyle == other.WorkspaceStyle && StyleMessages == other.StyleMessages &&
+                StyleComposer == other.StyleComposer && StyleNavigation == other.StyleNavigation &&
+                IntroBeforeNative == other.IntroBeforeNative && IntroMode == other.IntroMode &&
+                AudioMode == other.AudioMode && TopLight == other.TopLight &&
+                SidebarMode == other.SidebarMode;
+        }
+
         public Options()
         {
             OrbitOpacity=62; ArtOpacity=52; ArtScale=200;
             Reading=68; ReadWidth=58; Edge=115; Light=62; Frost=86;
             Music=34; Voice=100; Effects=31; RepeatMinutes=10; HoldMs=3000;
-            RepairIcon=true; Glint=true;
+            RepairIcon=true; Glint=true; Crown="aurora"; CrownHue="dawn";
+            Companion="off";Energy="auto";ActivityPosition="auto";TaskAlerts=true;
+            Motif="classic";PortraitScale=100;DecorIntensity=100;
+            WorkspaceStyle="full";StyleMessages=StyleComposer=StyleNavigation=true;
             SidebarMode = "off";
             Sidebar = new PictureOptions { Strength = 18 };
         }

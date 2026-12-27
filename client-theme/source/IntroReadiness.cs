@@ -46,6 +46,7 @@ sealed class IntroReadiness : IDisposable
             }
         }
         catch (ElementNotAvailableException) { }
+        catch (ArgumentException) { } // The native host closed before FromHandle.
         catch (InvalidOperationException) { }
         catch (COMException) { }
         ready = found && previousMatch;

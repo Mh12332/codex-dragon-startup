@@ -46,7 +46,7 @@ export class Tasks {
  manual=null
  playing=null
  current=''
- started=Date.now()
+ constructor(started=Date.now()-1000){this.started=started}
  record(file,{timestamp,type,payload:p}){
   const t=Date.parse(timestamp)
   if(!p||!Number.isFinite(t))return
@@ -62,7 +62,7 @@ export class Tasks {
    this.active.delete(file)
    if(this.preview?.num===a.num)this.preview=null
    if(this.pending?.num===a.num)this.pending=null
-   if(t>=this.started-1000&&Date.now()-t<15000){
+   if(t>=this.started&&Date.now()-t<15000){
     const alert=p.type!=='task_complete'
     const item={key:'r'+a.num,num:a.num,name:title(a),alert,time:t,data:brief(p)}
     this.queue.push(item)
@@ -84,7 +84,7 @@ export class Tasks {
   }
   if(p.type==='message'&&p.role==='assistant'&&p.phase==='commentary'){
    const data=summary(p)
-   if(data&&t>=this.started-1000&&Date.now()-t<10000){
+   if(data&&t>=this.started&&Date.now()-t<10000){
     const sig=data.a+data.b
     if(sig!==a.lastBrief){
      a.lastBrief=sig
