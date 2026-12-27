@@ -1,14 +1,29 @@
 # Codex Dragon · 龙娘外观中心 4.2.0
 
-为 Windows 商店版 Codex 选择一套聊天外观，配上 Astra 的《First Light》启动片头。4.2 把任务状态移到了系统托盘。切到编辑器或浏览器后，也能收到待确认和任务结束提醒，点一下即可回到相应对话。
+给 Windows 商店版 Codex 配上 Astra 的《First Light》启动片头，从 **7 个系列、34 套外观** 里为不同项目挑选插画。4.2 可以让人物停在正文旁边，打字时淡化背景，切到编辑器后由龙娘托盘提醒你回来确认任务。
 
 **[下载 Windows x64 运行包](https://github.com/Mh12332/codex-dragon-startup/releases/download/v4.2.0/CodexDragon-Windows.zip)** · [聊天离线演示](https://github.com/Mh12332/codex-dragon-startup/releases/download/v4.2.0/CodexDragon-Preview.html) · [SHA-256 校验清单](https://github.com/Mh12332/codex-dragon-startup/releases/download/v4.2.0/SHA256SUMS.txt) · [更新日志](./CHANGELOG.md)
+
+**[4.2 图文指南](https://github.com/Mh12332/codex-dragon-startup/blob/main/docs/新版指南-4.2.md)** · [逐套浏览 34 套主题](https://github.com/Mh12332/codex-dragon-startup/blob/main/docs/主题图鉴-4.2.md) · [旧版升级、备份与排障](https://github.com/Mh12332/codex-dragon-startup/blob/main/docs/升级排障-4.2.md)
 
 [安装与启动](#安装与启动) · [升级与卸载](#升级与卸载) · [托盘任务中心](#托盘任务中心) · [主题管理](#主题管理) · [聊天设计](#聊天设计) · [片头与窗口](#片头与窗口) · [雷鸟眼镜](#雷鸟眼镜连接指南) · [角色署名](#从龙娘原型到-astra)
 
 ## 效果预览
 
 ![4.2 聊天工作区示例，保留人物插画、侧栏和输入框装饰，移除常驻任务条](./docs/workspace42.png)
+
+### 从 2.4 升级，先试这几项
+
+如果你上次下载的是 2.4，这次可以直接升级到 4.2，期间的本地版本无需逐个安装。原有电影片头和星轨壁纸依然可用。
+
+| 你想要的效果 | 4.2 的操作 |
+| --- | --- |
+| 写代码时看清每一行，也保留完整角色 | 在[聊天设计](./docs/新版指南-4.2.md#把插画和文字放在合适的位置)选「人物靠右」，加宽正文阅读保护。打开「输入时淡化壁纸」，编辑区聚焦后背景降至原强度的 35% |
+| 给顶栏、侧栏、消息和输入框配同一套视觉风格 | 在「自由搭配」从壁纸提取点缀色。四个区域可跟随主题，也可各选 12 种纹样之一。只想减淡边线时，调整装饰浓度即可 |
+| 用一张图做出两个版本，例如日常和长文阅读 | 从[主题图鉴](./docs/主题图鉴-4.2.md)挑原画，调好后「保存为主题」。支持导入、重命名、导出和删除本机副本，保留最近 12 份保存前的外观 |
+| 两个项目各用一套外观，其他窗口随日夜轮换 | 按 Ctrl+0 打开[主题管家](./docs/新版指南-4.2.md#让主题跟着项目和时间切换)，绑定项目完整路径，再设置日间与夜间的主题和开始时间 |
+| 去别的软件工作，等 Codex 需要你时再回来 | 开启[本机统计和桌面提醒](./docs/新版指南-4.2.md#离开聊天窗口后怎样跟进任务)。任务中心优先列出待确认项，单条提醒可跳回相应会话。新安装默认关闭统计 |
+| 临时收起聊天装饰和通知 | 右键龙娘托盘选「专注阅读」。结束后点「恢复聊天外观」。外观设置、主题收藏和任务统计偏好都会保留 |
 
 | 任务中心 · 深色 | 任务中心 · 浅色 |
 | --- | --- |
@@ -125,7 +140,7 @@
 
 ## 从源码构建
 
-以下命令在 Windows 源码仓库根目录执行。仅编译程序可运行 `.\client-theme\build.ps1`。脚本使用系统 .NET Framework C# 编译器、WPF 和 WinForms，将聊天样式与纹样脚本合入壁纸脚本后嵌入程序。
+以下命令在 Windows 源码仓库根目录执行。建议使用较短的仓库路径，例如 `C:\src\dragon`，避免 .NET Framework 在创建临时测试文件时触发路径长度限制。仅编译程序可运行 `.\client-theme\build.ps1`。脚本使用系统 .NET Framework C# 编译器、WPF 和 WinForms，将聊天样式与纹样脚本合入壁纸脚本后嵌入程序。
 
 制作完整运行包时，请安装 npm，并将 [Node.js v24.24.0 Windows x64 官方 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) 解压到 `client-theme/bin`，保留版本目录及其中的 LICENSE。
 
