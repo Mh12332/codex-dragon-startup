@@ -26,6 +26,19 @@ static class ThemeFile
             return hash;
         }
     }
+    // Match ChatWallpaper.CacheImage before Save copies a reselected original.
+    // Do not create cache files or re-hash media for each slider movement.
+    internal static string CacheKeyForSource(string path){
+        try{
+            var file=new FileInfo(path);
+            if(!file.Exists||file.Length<8||file.Length>Max)return null;
+            return "@"+BitConverter.ToString(Convert.FromBase64String(Fingerprint(file))).Replace("-","").ToLowerInvariant();
+        }catch(IOException){return null;}
+        catch(UnauthorizedAccessException){return null;}
+        catch(ArgumentException){return null;}
+        catch(NotSupportedException){return null;}
+        catch(System.Security.SecurityException){return null;}
+    }
     internal static bool SameAsset(string a,string b){
         if(String.IsNullOrEmpty(a)||String.IsNullOrEmpty(b))return String.IsNullOrEmpty(a)&&String.IsNullOrEmpty(b);
         if(String.Equals(a,b,StringComparison.OrdinalIgnoreCase))return true;
@@ -115,6 +128,54 @@ static class ThemeFile
         var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
         var frame=decoder.Frames[0];
         if(!(decoder is PngBitmapDecoder || decoder is JpegBitmapDecoder)||frame.PixelWidth*(long)frame.PixelHeight>50000000)throw new InvalidDataException("请使用不超过 5000 万像素的 PNG 或 JPEG。");
+        // WIC exposes dimensions from the header even when most of the file
+        // is missing. Check the actual container end without decoding pixels.
+        if(!HasImageEnd(stream,decoder is PngBitmapDecoder))
+            throw new InvalidDataException("图片或视频封面不完整，请重新导出主题。");
+    }
+    static bool HasImageEnd(Stream stream,bool png){
+        if(png){
+            stream.Position=8;
+            var header=new byte[8];
+            bool data=false;
+            while(stream.Length-stream.Position>=12){
+                ReadFully(stream,header);
+                long bytes=BoxSize(header,0);
+                if(bytes>stream.Length-stream.Position-4)return false;
+                if(IsBox(header,"IDAT")&&bytes>0)data=true;
+                if(IsBox(header,"IEND"))return data&&bytes==0;
+                stream.Position+=bytes+4;
+            }
+            return false;
+        }
+        // Skip JPEG header segments first. An EXIF thumbnail may contain its
+        // own EOI, and some encoders append padding after the main image.
+        stream.Position=2;
+        while(stream.Position<stream.Length){
+            if(stream.ReadByte()!=255)return false;
+            int marker;
+            do {marker=stream.ReadByte();}while(marker==255);
+            int hi=stream.ReadByte(),lo=stream.ReadByte();
+            if(hi<0||lo<0)return false;
+            int length=hi*256+lo;
+            if(length<2||length-2>stream.Length-stream.Position)return false;
+            stream.Position+=length-2;
+            if(marker!=218)continue;
+            var start=stream.Position;
+            if(stream.Length-start<2)return false;
+            stream.Position=stream.Length-2;
+            if(stream.ReadByte()==255&&stream.ReadByte()==217)return true;
+            stream.Position=start;
+            var buffer=new byte[8192];
+            int read;bool prefix=false;
+            while((read=stream.Read(buffer,0,buffer.Length))>0)
+                for(int i=0;i<read;i++){
+                    if(prefix&&buffer[i]==217)return true;
+                    prefix=buffer[i]==255;
+                }
+            return false;
+        }
+        return false;
     }
     static string Pack(string path){
         if(string.IsNullOrEmpty(path))return null;
@@ -136,6 +197,15 @@ static class ThemeFile
             options=value;
             chat=DecodeMedia(value.Image);value.Image=null;
             side=DecodeMedia(value.Sidebar.Image);value.Sidebar.Image=null;
+        }
+        // Covers and file names are presentation details. Compare both
+        // decoded assets AND every portable setting after normalization.
+        internal string ContentKey(){
+            using(var sha=System.Security.Cryptography.SHA256.Create()){
+                string settings=Convert.ToBase64String(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(Json().Serialize(options))));
+                return settings+"|"+(chat==null?"":Convert.ToBase64String(sha.ComputeHash(chat)))
+                    +"|"+(side==null?"":Convert.ToBase64String(sha.ComputeHash(side)));
+            }
         }
         static string Temporary(byte[] data){
             if(data==null)return null;
@@ -167,7 +237,9 @@ static class ThemeFile
         var export=json.Deserialize<Opt>(json.Serialize(o));
         export.AppearanceVersion=2;
         export.LibraryId=null;export.LocalPlan=null;export.IntroBeforeNative=null;
+        export.LocalFrom(new Opt());
         export.TaskOverview=false;export.TaskToolOnly=false;export.TaskAlerts=true;
+        export.DarkStudio=false; // Legacy field, never share the local client mode.
         // A disabled layer can still remember a personal photo. Only export
         // images used by this theme, and never put local paths in a .dragon.
         export.Image=!o.NativeLaunch && o.Enabled && o.Strength>0 ? Pack(o.Image) : null;
@@ -178,12 +250,19 @@ static class ThemeFile
         int join=data.Length;
         json.Serialize(export,data);
         if(join>0)data[join]=',';
-        string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        // A valid destination may already be near the Windows path limit.
+        // Reserve a short sibling to keep the final replace on the same volume.
+        string temp=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)),Path.ChangeExtension(Path.GetRandomFileName(),".tmp"));
+        bool created=false;
         try {
-            File.WriteAllText(temp,data.ToString());
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                created=true;
+                using(var output=new StreamWriter(stream,new System.Text.UTF8Encoding(false)))output.Write(data.ToString());
+            }
             if(File.Exists(file))File.Replace(temp,file,null);
             else File.Move(temp,file);
-        }finally{if(File.Exists(temp))File.Delete(temp);}
+            created=false;
+        }finally{if(created&&File.Exists(temp))File.Delete(temp);}
     }
     static int Clamp(int n,int min,int max){return Math.Min(max,Math.Max(min,n));}
     static void NormalizePicture(ChatWallpaper.PictureOptions p){
@@ -193,13 +272,15 @@ static class ThemeFile
         if(p.FadeMode!="custom"&&p.FadeMode!="auto")p.FadeMode="native";
     }
     internal static void Normalize(Opt o){
+        o.MotionPolicy=o.Policy;
         if(o.Sidebar==null||
-           !new[]{"full","short","still","off"}.Contains(o.IntroMode)||
+           !new[]{"full","off"}.Contains(o.IntroMode)||
            !new[]{"all","music","mute"}.Contains(o.AudioMode)||
            !new[]{"off","art","shared","independent","orbit"}.Contains(o.SidebarMode))throw new InvalidDataException("无法读取该主题。");
         if(!o.NativeLaunch||o.IntroMode!="off"||
-           !new[]{"full","short","still","off"}.Contains(o.IntroBeforeNative))o.IntroBeforeNative=null;
+           !new[]{"full","off"}.Contains(o.IntroBeforeNative))o.IntroBeforeNative=null;
         NormalizePicture(o);NormalizePicture(o.Sidebar);
+        if(o.DuoFrame)o.PortraitFrame=false;
         o.Crown=CrownArt.Style(o.Crown);
         o.CrownHue=CrownArt.Hue(o.CrownHue);
         o.Motif=StudioMotifs.Valid(o.Motif);
@@ -224,7 +305,8 @@ static class ThemeFile
         var o=Json().Deserialize<Opt>(File.ReadAllText(file));
         if(o==null||o.AppearanceVersion!=2)throw new InvalidDataException("无法读取该主题。");
         o.LibraryId=null;o.LocalPlan=null;o.IntroBeforeNative=null;
-        o.TaskOverview=false;o.TaskToolOnly=false;o.TaskAlerts=true;
+        o.LocalFrom(new Opt());
+        o.TaskOverview=false;o.TaskToolOnly=false;o.TaskAlerts=true;o.DarkStudio=false;
         Normalize(o);
         return new PendingTheme(o);
     }

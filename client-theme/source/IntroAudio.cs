@@ -17,11 +17,12 @@ sealed class IntroAudio
     bool running, stopped, paused;
     double playhead;
 
+    internal static readonly string[] Files={"intro-bgm.wav","intro-whoosh.wav","intro-voice-en.wav"};
     public IntroAudio(string directory, bool voices, ChatWallpaper.Options settings)
     {
-        Load(stems[0], Path.Combine(directory, "intro-bgm.wav"), settings.Music);
-        Load(stems[1], Path.Combine(directory, "intro-whoosh.wav"), settings.Effects);
-        if (voices) Load(stems[2], Path.Combine(directory, "intro-voice-en.wav"), settings.Voice);
+        Load(stems[0], Path.Combine(directory, Files[0]), settings.Music);
+        Load(stems[1], Path.Combine(directory, Files[1]), settings.Effects);
+        if (voices) Load(stems[2], Path.Combine(directory, Files[2]), settings.Voice);
     }
 
     void Load(Stem stem, string path, int gain)

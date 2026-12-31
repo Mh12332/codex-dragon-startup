@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
@@ -12,7 +11,6 @@ sealed partial class DragonContext
 {
     readonly TaskDesk taskDesk=new TaskDesk();
     readonly Timer taskClick=new Timer{Interval=Math.Max(150,SystemInformation.DoubleClickTime)};
-    readonly Dictionary<string,Entry> queuedTasks=new Dictionary<string,Entry>();
     TaskReader taskReader;
     TaskPanel taskPanel;
     TaskToast taskToast;
@@ -67,7 +65,7 @@ sealed partial class DragonContext
         if(exiting)return;
         if(taskPanel!=null){taskPanel.Activate();return;}
         if(taskToast!=null)taskToast.Close();
-        queuedTasks.Clear();
+        taskDesk.DismissAlerts();
         var pane=new TaskPanel(appearance.DarkStudio,VisitTask,()=>Post(()=>Configure(10)));
         pane.Closed+=delegate{if(taskPanel==pane)taskPanel=null;};
         pane.Refresh(appearance.TaskOverview,appearance.TaskAlerts,taskDesk.Items,TaskActivity.Now);
@@ -90,7 +88,7 @@ sealed partial class DragonContext
         }
     }
     void StopTaskAlerts(){
-        queuedTasks.Clear();
+        taskDesk.DismissAlerts();
         if(taskToast!=null)taskToast.Close();
     }
     void RefreshTasks(IntPtr host)
@@ -103,21 +101,17 @@ sealed partial class DragonContext
             if(on)taskReader=new TaskReader();
             refreshAt=0;
         }
-        bool allow=on&&appearance.TaskAlerts&&!focusQuiet&&!Playing&&settingsWindow==null&&taskPanel==null;
+        bool allow=on&&appearance.TaskAlerts&&!focusQuiet&&!Playing&&
+            (settingsWindow==null||settingsWindow.WindowState==System.Windows.WindowState.Minimized)&&taskPanel==null;
         if(!allow)StopTaskAlerts();
         if(clock.ElapsedMilliseconds<refreshAt||(!on&&taskPanel==null))return;
         refreshAt=clock.ElapsedMilliseconds+740;
-        var batch=on?taskDesk.Update(taskReader.Latest,session.TaskViews,now,allow,
-            host!=IntPtr.Zero&&host==NativeWindowApi.GetForegroundWindow()):null;
+        var fresh=on?taskDesk.Update(taskReader.Latest,session.TaskViews,now,allow,
+            host!=IntPtr.Zero&&host==NativeWindowApi.GetForegroundWindow(),taskToast!=null):null;
         if(taskPanel!=null)taskPanel.Refresh(on,appearance.TaskAlerts,taskDesk.Items,now);
-        if(!allow)return;
+        if(!allow||taskDesk.Items==null)return;
         if(taskToast!=null&&!taskToast.Batch.Any(taskDesk.IsCurrent))taskToast.Close();
-        if(batch!=null)foreach(var row in batch)queuedTasks[row.Key]=row;
-        if(taskToast!=null||queuedTasks.Count==0)return;
-        var fresh=queuedTasks.Values.Where(e=>taskDesk.IsCurrent(e)&&
-            (e.State=="waiting"||now-e.FinishedAt<30000)).ToArray();
-        queuedTasks.Clear();
-        if(fresh.Length==0||!TaskToast.Allowed())return;
+        if(fresh==null||!TaskToast.Allowed())return;
         try{
             var toast=new TaskToast(appearance.DarkStudio,fresh,VisitTask,()=>RunEntry(OpenTasks));
             toast.Closed+=delegate{if(taskToast==toast)taskToast=null;};

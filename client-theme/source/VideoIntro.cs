@@ -71,8 +71,10 @@ sealed class VideoIntro : Window
         this.owner = owner;
         this.foreground = foreground ?? NativeWindowApi.GetForegroundWindow;
         this.escapeDown = escapeDown ?? EscapeDown;
-        if (sound != "mute" && mode == "full")
-            audio = new IntroAudio(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets"), sound == "all",settings);
+        // The silent plate and its three synchronized stems always travel
+        // together, including the portrait fallback for a damaged movie.
+        if (sound != "mute" && mode == "full" && !String.IsNullOrEmpty(path))
+            audio = new IntroAudio(Path.GetDirectoryName(path), sound == "all",settings);
         Title = "Codex 龙娘片头";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -90,13 +92,7 @@ sealed class VideoIntro : Window
         if (mode == "full") restingFrame.Visibility = Visibility.Hidden;
         else
         {
-            if(settings.ThemeIntro && !String.IsNullOrWhiteSpace(settings.Image) && !ThemeFile.IsMovie(settings.Image)){
-                try { ThemeFile.Validate(settings.Image);restingFrame.Source=TryLoad(settings.Image,2304); }
-                catch(Exception error){
-                    if(!(error is IOException||error is UnauthorizedAccessException||error is InvalidDataException||
-                       error is ArgumentException||error is NotSupportedException||error is FormatException))throw;
-                }
-            }
+            if(settings.ThemeIntro)restingFrame.Source=ThemeFrame(settings.Image);
             if(restingFrame.Source==null)restingFrame.Source = TryLoad(stillPath) ?? TryLoad(portraitPath);
             if (restingFrame.Source == null) throw new IOException("片头静帧不可用，请检查素材。");
         }
@@ -212,6 +208,17 @@ sealed class VideoIntro : Window
         audio = null;
     }
 
+    internal static BitmapSource ThemeFrame(string path){
+        if(String.IsNullOrWhiteSpace(path))return null;
+        try {
+            ThemeFile.Validate(path);
+            return TryLoad(path,2304);
+        }catch(Exception error){
+            if(!(error is IOException||error is UnauthorizedAccessException||error is InvalidDataException||
+                 error is ArgumentException||error is NotSupportedException||error is FormatException))throw;
+            return null;
+        }
+    }
     static BitmapSource TryLoad(string path,int maximum=0)
     {
         if (!File.Exists(path)) return null;
@@ -227,11 +234,16 @@ sealed class VideoIntro : Window
                         if(frame.PixelWidth>=frame.PixelHeight)image.DecodePixelWidth=maximum;
                         else image.DecodePixelHeight=maximum;
                     }
+                    stream.Position=0;
+                    image.StreamSource=stream;
+                    image.CacheOption=BitmapCacheOption.OnLoad;
+                    image.EndInit();
                 }
+            }else{
+                image.UriSource = new Uri(path);
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.EndInit();
             }
-            image.UriSource = new Uri(path);
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
             image.Freeze();
             return image;
         }

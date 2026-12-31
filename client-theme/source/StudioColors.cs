@@ -14,27 +14,44 @@ sealed partial class DragonStudio
         if(colors.Error!=null)
         {
             Heading("无法读取客户端配色");Note(colors.Error);
-            Row(Btn("重新读取",()=>{colors.Reload();Build(7);}));return;
+            Row(Btn("重新读取",()=>{ResetClientColors(true);Build(7);}));return;
         }
+        Pick("Codex 外观",String.Join("|",clientModeLabels),String.Join("|",clientModes),colors.Mode,ChooseMode,"外观模式");
+        Note(showcase?"体验模式不会写入客户端设置。":
+            "与左下角的选择同步。保存后更改 Codex 桌面端的外观，不改变 Windows 设置。");
+        if(o.Enabled&&!o.NativeLaunch)settings.Children.Add(ThemeColorButton());
         Heading(darkPreview?"深色方案":"浅色方案");
-        Note("点击色块或输入色值。自选强调色将取消跟随。");
+        Note("点击色块或输入色值。选定强调色后将自动切为自选。");
         ColorLine("强调色","accent");
         ColorLine("背景色","surface");
         ColorLine("前景色","ink");
         bool follow=colors.Get(darkPreview,"accentSource")=="chatgpt";
         followAccent=Flag("强调色跟随 ChatGPT",follow,v=>colors.Set(darkPreview,"accentSource",v?"chatgpt":"custom"));
+        followAccent.ToolTip="跟随时保留本地色值供预览，实际强调色由 ChatGPT 决定。";
         Range("对比度",Int32.Parse(colors.Get(darkPreview,"contrast")),0,100,v=>colors.Set(darkPreview,"contrast",v.ToString()),"");
         Heading("代码与技能");
         ColorLine("新增代码","diffAdded");
         ColorLine("删除代码","diffRemoved");
         ColorLine("技能","skill");
         Row(Btn("重新读取",()=>{
-            if(!colors.Dirty || MessageBox.Show(this,"放弃两套未保存的配色，重新读取 Codex 当前设置？",Title,
+            if(!colors.Dirty || MessageBox.Show(this,"放弃未保存的模式和配色，重新读取 Codex 当前设置？",Title,
                 MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){
-                colors.Reload();Build(7);
+                ResetClientColors(true);Build(7);
             }
-        }),Btn("撤销配色",()=>{colors.Reset();Build(7);}));
-        Note("保存后写入 Codex 个性化设置。若当前窗口未刷新，重新打开客户端即可。");
+        }),Btn("撤销配色",()=>{ResetClientColors(false);Build(7);}));
+        if(!showcase && colors.UndoToken!=null){
+            Heading("上次保存的配色");
+            var restore=Btn("恢复上次配色",()=>{
+                colors.StagePaletteUndo();
+                initial.DarkStudio=ClientAppearance.IsDark(colors.OriginalCopy().Mode,initial.DarkStudio);
+                SyncMode();Build(7);
+                LibraryStatus("已载入上次保存前的配色，可对照查看。保存后生效。");
+            });
+            restore.ToolTip="只恢复上一次写入的配色和深浅设置。若这些项目已在别处更改，将保留当前设置。";
+            Row(restore);
+            Note("仅载入上次修改的项目，保存后生效。撤销配色可放弃当前草稿。");
+        }
+        Note("若保存后当前窗口未刷新，重新打开 Codex 即可。");
     }
 
     void ColorLine(string label,string key)

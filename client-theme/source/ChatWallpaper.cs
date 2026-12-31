@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-sealed class ChatWallpaper
+sealed partial class ChatWallpaper
 {
     readonly string settings;
     readonly string defaultImage;
@@ -151,7 +151,7 @@ sealed class ChatWallpaper
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    public Options Configure(Options current, Func<string> status, Action<IntPtr,string,string> previewIntro)
+    public Options Configure(Options current, Func<string> status, Action<IntPtr,Options> previewIntro)
     {
         var draft = json.Deserialize<Options>(json.Serialize(current));
         using (var dialog = new SettingsDialog(draft, defaultImage, ReadMetrics, status, previewIntro, remove => CleanCache(current, draft, remove)))
@@ -277,12 +277,17 @@ sealed class ChatWallpaper
             var folder = Path.Combine(root, hash);
             Directory.CreateDirectory(folder);
             RejectLink(folder);
-            // Imported filenames are random temporary names. Reuse a verified
-            // copy of the same content, including caches created by 2.4.
-            var cached = Path.Combine(folder, imported ? "theme" + Path.GetExtension(path) : Path.GetFileName(path));
+            // The hash already identifies the file. Keep a useful short name
+            // when possible, but never append a suffix to a user's long name.
+            var extension = MediaExtension(path);
+            var name = Path.GetFileName(path);
+            if (imported || name.Length > 64 || folder.Length + name.Length > 246)
+                name = "theme" + extension;
+            var cached = Path.Combine(folder, name);
+            // Reuse verified copies, including older caches with the original filename.
             foreach (var file in Directory.EnumerateFiles(folder))
             {
-                if (MediaExtension(file) != MediaExtension(path)) continue;
+                if (MediaExtension(file) != extension) continue;
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
                 if (String.Equals(path, file, StringComparison.OrdinalIgnoreCase)) return file;
                 if (new FileInfo(file).Length != input.Length) continue;
@@ -290,15 +295,22 @@ sealed class ChatWallpaper
                     if (BitConverter.ToString(sha.ComputeHash(candidate)).Replace("-", "").ToLowerInvariant() == hash)
                         return file;
             }
-            if (File.Exists(cached)) cached = Path.Combine(folder, Guid.NewGuid().ToString("N") + Path.GetExtension(path));
-            var temporary = cached + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            if (File.Exists(cached) || Directory.Exists(cached))
+                cached = Path.Combine(folder, Path.ChangeExtension(Path.GetRandomFileName(), extension));
+            var temporary = Path.Combine(root, Path.ChangeExtension(Path.GetRandomFileName(), ".tmp"));
+            bool created = false;
             try
             {
                 input.Position = 0;
-                using (var output = File.Create(temporary)) input.CopyTo(output);
+                using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    input.CopyTo(output);
+                }
                 File.Move(temporary, cached);
+                created = false;
             }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            finally { if (created && File.Exists(temporary)) File.Delete(temporary); }
             return cached;
         }
     }
@@ -333,7 +345,7 @@ sealed class ChatWallpaper
         }
     }
 
-    public sealed class Options : PictureOptions
+    public sealed partial class Options : PictureOptions
     {
         public int Reading { get; set; }
         public int ReadWidth { get; set; }
@@ -347,8 +359,7 @@ sealed class ChatWallpaper
         public int Voice { get; set; }
         public int Effects { get; set; }
         public int RepeatMinutes { get; set; }
-        // 2.0 wrote 10 even if the user never touched the repeat slider.
-        // Keep custom intervals and make the old default opt-in.
+        // Keep old repeat settings for round trips. They no longer shorten a film.
         bool? shortenRepeats;
         public bool ShortenRepeats
         {
@@ -364,6 +375,8 @@ sealed class ChatWallpaper
         public string CrownHue { get; set; }
         public string WorkspaceStyle { get; set; }
         public bool PortraitFrame { get; set; }
+        public bool DuoFrame { get; set; }
+        public bool StillWallpaper { get; set; }
         public int PortraitScale { get; set; }
         public string Motif { get; set; }
         public string HeaderMotif { get; set; }
@@ -392,8 +405,21 @@ sealed class ChatWallpaper
         public string LibraryId { get; set; }
         // A native preset suspends the intro. An explicit "off" is a
         // preference too. Null denotes a pre-fix preset or no suspension.
-        public string IntroBeforeNative { get; set; }
-        public string IntroMode { get; set; }
+        string introBeforeNative, introMode;
+        internal bool RemovedIntroMode { get; private set; }
+        public bool FirstLight { get; set; }
+        public string IntroBeforeNative {
+            get {return introBeforeNative;}
+            set {introBeforeNative=value=="short"||value=="still"?"off":value;}
+        }
+        public string IntroMode {
+            get {return introMode;}
+            set {
+                // Never replace an old silent effect with an unsolicited film.
+                RemovedIntroMode=value=="short"||value=="still";
+                introMode=RemovedIntroMode?"off":value;
+            }
+        }
         public string AudioMode { get; set; }
         public bool? TopLight { get; set; }
         public bool NeedsSession { get { return !NativeLaunch && (SidebarMode=="orbit" || SidebarMode=="art" || (Enabled && Strength>0) || (SidebarMode == "independent" && Sidebar.Enabled && Sidebar.Strength>0)); } }
@@ -412,31 +438,35 @@ sealed class ChatWallpaper
         {
             return SameAs(other,true);
         }
-        internal bool SameAs(Options other,bool includeTaskSettings)
+        internal bool SameAs(Options other,bool includeLocalSettings,bool includeRuntime=true)
         {
             return SamePicture(other) && Sidebar.SamePicture(other.Sidebar) &&
                 Reading == other.Reading && ReadWidth == other.ReadWidth && Edge == other.Edge &&
                 OrbitOpacity == other.OrbitOpacity && ArtOpacity == other.ArtOpacity && ArtScale == other.ArtScale &&
-                Frost == other.Frost && Light == other.Light && Music == other.Music && Voice == other.Voice &&
-                Effects == other.Effects && RepeatMinutes == other.RepeatMinutes && ShortenRepeats == other.ShortenRepeats &&
-                HoldMs == other.HoldMs && NativeLaunch == other.NativeLaunch && RepairIcon == other.RepairIcon &&
-                DarkStudio == other.DarkStudio && Glint == other.Glint && AppearanceVersion == other.AppearanceVersion &&
+                Frost == other.Frost && Light == other.Light &&
+                NativeLaunch == other.NativeLaunch && RepairIcon == other.RepairIcon &&
+                Glint == other.Glint && AppearanceVersion == other.AppearanceVersion &&
                 HeaderMotif == other.HeaderMotif && NavigationMotif == other.NavigationMotif &&
                 ComposerMotif == other.ComposerMotif && MessageMotif == other.MessageMotif &&
-                (!includeTaskSettings || (TaskOverview == other.TaskOverview && TaskAlerts == other.TaskAlerts &&
+                (!includeLocalSettings || (SameLocalLook(other) && DarkStudio == other.DarkStudio && TaskOverview == other.TaskOverview && TaskAlerts == other.TaskAlerts &&
                     Companion == other.Companion && ActivityPosition == other.ActivityPosition && TaskToolOnly == other.TaskToolOnly)) &&
-                Energy == other.Energy && PixelTrim == other.PixelTrim && ThemeIntro == other.ThemeIntro &&
+                PixelTrim == other.PixelTrim &&
                 Crown == other.Crown && CrownHue == other.CrownHue &&
+                DuoFrame == other.DuoFrame && StillWallpaper == other.StillWallpaper &&
                 PortraitScale == other.PortraitScale && Motif == other.Motif && FocusFade == other.FocusFade && DecorIntensity == other.DecorIntensity &&
                 PortraitFrame == other.PortraitFrame && WorkspaceStyle == other.WorkspaceStyle && StyleMessages == other.StyleMessages &&
                 StyleComposer == other.StyleComposer && StyleNavigation == other.StyleNavigation &&
-                IntroBeforeNative == other.IntroBeforeNative && IntroMode == other.IntroMode &&
-                AudioMode == other.AudioMode && TopLight == other.TopLight &&
+                (!includeRuntime || (Energy == other.Energy && IntroBeforeNative == other.IntroBeforeNative && IntroMode == other.IntroMode &&
+                    FirstLight == other.FirstLight && AudioMode == other.AudioMode && ThemeIntro == other.ThemeIntro && HoldMs == other.HoldMs &&
+                    RepeatMinutes == other.RepeatMinutes && ShortenRepeats == other.ShortenRepeats &&
+                    Music == other.Music && Voice == other.Voice && Effects == other.Effects)) &&
+                TopLight == other.TopLight &&
                 SidebarMode == other.SidebarMode;
         }
 
         public Options()
         {
+            MotionPolicy="theme";
             OrbitOpacity=62; ArtOpacity=52; ArtScale=200;
             Reading=68; ReadWidth=58; Edge=115; Light=62; Frost=86;
             Music=34; Voice=100; Effects=31; RepeatMinutes=10; HoldMs=3000;
@@ -451,7 +481,7 @@ sealed class ChatWallpaper
 
     sealed class SettingsDialog : Form
     {
-        public SettingsDialog(Options value, string defaultImage, Func<CropMetrics> metrics, Func<string> status, Action<IntPtr,string,string> previewIntro, Func<bool,string> cleanCache)
+        public SettingsDialog(Options value, string defaultImage, Func<CropMetrics> metrics, Func<string> status, Action<IntPtr,Options> previewIntro, Func<bool,string> cleanCache)
         {
             if (value.Sidebar == null) value.Sidebar = new PictureOptions { Strength = 18 };
             Text = "龙娘外观设置";
@@ -504,17 +534,20 @@ sealed class ChatWallpaper
             var general = new TabPage("片头与窗口");
             var choices = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Color.White };
             general.Controls.Add(choices);
-            var intro = Choice(new[] { "完整片头", "日常短片头", "静态淡出", "关闭" },
-                Array.IndexOf(new[] { "full", "short", "still", "off" }, value.IntroMode));
+            var intro = Choice(IntroFilms.Labels, Array.IndexOf(IntroFilms.Keys,IntroFilms.Choice(value)));
             var audio = Choice(new[] { "音乐、音效与旁白", "仅音乐与音效", "静音" },
                 Array.IndexOf(new[] { "all", "music", "mute" }, value.AudioMode));
             var light = new CheckBox { Text = "标题栏显示晶体淡光", AutoSize = true, Checked = value.TopLight == true };
-            audio.Enabled = intro.SelectedIndex == 0;
-            intro.SelectedIndexChanged += delegate { audio.Enabled = intro.SelectedIndex == 0; };
+            audio.Enabled = value.IntroMode!="off";
+            intro.SelectedIndexChanged += delegate {
+                IntroFilms.Choose(value,IntroFilms.Keys[intro.SelectedIndex]);
+                audio.Enabled=value.IntroMode!="off";
+            };
             var play = new Button { Text = "预览一次", AutoSize = true };
             play.Click += delegate {
-                previewIntro(Handle, new[] { "full", "short", "still", "full" }[intro.SelectedIndex],
-                    new[] { "all", "music", "mute" }[audio.SelectedIndex]);
+                var demo=value.Copy();
+                demo.AudioMode=new[] { "all", "music", "mute" }[audio.SelectedIndex];
+                previewIntro(Handle,demo);
             };
             choices.Controls.Add(Row(LabelFor("启动片头"), intro, play));
             choices.Controls.Add(Row(LabelFor("片头声音"), audio));
@@ -574,7 +607,6 @@ sealed class ChatWallpaper
             save.Click += delegate {
                 chat.Save();
                 side.Save();
-                value.IntroMode = new[] { "full", "short", "still", "off" }[intro.SelectedIndex];
                 value.AudioMode = new[] { "all", "music", "mute" }[audio.SelectedIndex];
                 value.TopLight = light.Checked;
                 value.SidebarMode = mode.SelectedIndex == 1 ? "shared" : mode.SelectedIndex == 2 ? "independent" : mode.SelectedIndex == 3 ? "art" : mode.SelectedIndex == 4 ? "orbit" : "off";

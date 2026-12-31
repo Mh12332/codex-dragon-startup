@@ -9,8 +9,8 @@ using System.Windows.Media;
 sealed partial class DragonStudio
 {
     // Catalogue order is independent of menu order and of the current page.
-    static readonly int[] seriesStarts={StoriesStart,MomentsStart,JourneyStart,SeasonsStart,CharacterStart,SpecialStart,0};
-    static readonly string[] seriesNames={"奇遇放映","工作日记","漫游手记","四季来信","角色新作","风格特辑","精选主题"};
+    static readonly int[] seriesStarts={0,DispatchStart,LandscapeStart,StoriesStart,MomentsStart,JourneyStart,SeasonsStart,CharacterStart,SpecialStart};
+    static readonly string[] seriesNames={"精选主题","龙语来信","无界艺境","奇遇放映","工作日记","漫游手记","四季来信","角色新作","风格特辑"};
     ComboBox seriesPicker;
     bool syncingSeries;
     int seriesPage;
@@ -125,7 +125,9 @@ sealed partial class DragonStudio
             Template=galleryComboTemplate,ToolTip="选择主题系列    Alt + ↓"};
         AutomationProperties.SetName(seriesPicker,"主题系列");
         for(int i=0;i<seriesStarts.Length;i++){
-            var item=new ComboBoxItem{Content=seriesNames[i],Tag=SeriesLength(seriesStarts[i])+" 套",Template=galleryOptionTemplate,
+            int start=seriesStarts[i],count=SeriesLength(start),movies=0;
+            for(int n=start;n<start+count;n++)if(MotionSeconds(galleryKeys[n])>0)movies++;
+            var item=new ComboBoxItem{Content=seriesNames[i],Tag=count+" 套"+(movies>0?" · "+movies+" 款动态":""),Template=galleryOptionTemplate,
                 FontWeight=FontWeights.Normal,Foreground=ink};
             AutomationProperties.SetName(item,seriesNames[i]);
             AutomationProperties.SetHelpText(item,(string)item.Tag);

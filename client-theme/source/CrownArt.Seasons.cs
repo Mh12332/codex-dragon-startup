@@ -52,7 +52,7 @@ static partial class CrownArt
 
         void Rain(){
             var water=Ramp(true,Stop(p.Light,0),Stop(p.Body,.37),Stop(p.Shadow,.73),Stop(p.Gold,1));
-            dc.DrawEllipse(null,new Pen(Fill(p.Body,192),.95),new Point(0,8.6),19,4.7);
+            dc.DrawEllipse(null,new Pen(Fill(accent,211),1.08),new Point(0,8.6),19,4.7);
             dc.DrawEllipse(null,new Pen(metal,.88),new Point(0,8.6),13,3.35);
             Path("M0,-14 C-2,-8 -9,-4 -9,2.3 A9,9 0 1 0 9,2.3 C9,-4 2,-8 0,-14Z",water,metal,1.12);
             Path("M.8,-9.5 C-1,-5 -8,-1 -6.4,3.9 Q-7,-1 .8,-9.5Z",Fill(p.Pearl));
@@ -106,7 +106,7 @@ static partial class CrownArt
             }else anchor=Math.Min(edge*.82,150);
             double x=anchor+(side>0?3:-5);
             if(hue=="lagoon"){
-                var mist=Ramp(false,Stop(p.Gold,0,0),Stop(p.Gold,.5,185),Stop(p.Gold,1,0));
+                var mist=Ramp(false,Stop(foil,0,0),Stop(foil,.5,185),Stop(foil,1,0));
                 double reach=Math.Min(31,edge-x-3);
                 dc.DrawEllipse(null,new Pen(mist,.9),new Point(x,3),reach,3.3);
                 dc.DrawEllipse(null,new Pen(mist,.61),new Point(x,3),reach*.66,1.7);
@@ -127,11 +127,11 @@ static partial class CrownArt
                 dc.PushTransform(new RotateTransform(side*21-4));
                 if(hue=="petal"){
                     Path("M-9,1 Q-2,-7 5,-3 L3,-1 6,-.5 Q3,5 -9,1Z",opal,Fill(p.Light,215),.88);
-                    Path("M-1,-6 Q6,-10 11,-7 L9,-6 11,-5 Q7,-3 -1,-6Z",Fill(p.Gold,202));
+                    Path("M-1,-6 Q6,-10 11,-7 L9,-6 11,-5 Q7,-3 -1,-6Z",Fill(foil,202));
                 }else{
                     Path("M-11,1 C-3,-6 5,-3 10,-5 Q4,6 -11,1Z",opal,metal,.86);
                     Path("M-13,2 L5,-2",null,Fill(p.Gold),.86);
-                    Path("M-4,4 Q4,3 8,7 Q1,9 -4,4Z",Fill(p.Gold,210));
+                    Path("M-4,4 Q4,3 8,7 Q1,9 -4,4Z",Fill(foil,210));
                 }
                 dc.Pop();dc.Pop();
             }

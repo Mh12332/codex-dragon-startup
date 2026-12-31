@@ -77,10 +77,17 @@ internal sealed class TaskDesk
     static bool Same(Entry a,Entry b){
         return a!=null&&a.Key==b.Key&&a.State==b.State&&a.UpdatedAt==b.UpdatedAt&&a.SessionId==b.SessionId&&a.Project==b.Project;
     }
-    internal Entry[] Update(Entry[] source,View[] views,long now,bool allow,bool codexForeground)
+    internal void DismissAlerts(){pending.Clear();}
+    internal Entry[] Update(Entry[] source,View[] views,long now,bool allow,bool codexForeground,bool toastBusy=false)
     {
-        if(!allow)pending.Clear();
-        if(source==null){Items=null;Running=Waiting=0;pending.Clear();return null;}
+        // An incomplete poll is not a cancellation. Retain the coalesced batch
+        // briefly and confirm its state on the next complete observation.
+        if(!allow || now-due>15000)pending.Clear();
+        if(source==null){
+            if(codexForeground)
+                foreach(var item in pending.Values.Where(t=>Visible(t,views,now)).ToArray())pending.Remove(item.Key);
+            Items=null;Running=Waiting=0;return null;
+        }
         var rows=new List<Entry>();
         var seen=new HashSet<string>();
         foreach(var item in source){
@@ -105,7 +112,7 @@ internal sealed class TaskDesk
             if(Same(last,row))row=last;
             previous[row.Key]=row;
             rows.Add(row);
-            if(!allow || (codexForeground&&Visible(row,views,now)))pending.Remove(row.Key);
+            if(!allow || (ended&&row.FinishedAt<now-30000) || (codexForeground&&Visible(row,views,now)))pending.Remove(row.Key);
             else if(notify){
                 if(pending.Count==0)due=now+1100;
                 pending[row.Key]=row;
@@ -118,7 +125,9 @@ internal sealed class TaskDesk
         var list=rows.OrderBy(e=>e.State=="waiting"?0:e.State=="running"?1:2).ThenByDescending(e=>e.UpdatedAt).ToArray();
         if(Items==null||!Items.SequenceEqual(list))Items=list;
         Waiting=list.Count(e=>e.State=="waiting");Running=list.Count(e=>e.State=="running");
-        if(pending.Count==0||now<due)return null;
+        // Keep a single queue while an earlier toast is on screen. Every poll
+        // can still retire a resolved, seen or expired request before delivery.
+        if(pending.Count==0||now<due||toastBusy)return null;
         var batch=list.Where(e=>pending.ContainsKey(e.Key)).ToArray();
         pending.Clear();
         return batch.Length==0?null:batch;

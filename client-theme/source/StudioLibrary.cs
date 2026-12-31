@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -12,12 +13,24 @@ using Entry = ThemeLibrary.Entry;
 sealed partial class DragonStudio
 {
     bool libraryBusy;
+    internal bool LibraryRulesRemoved { get; private set; }
     ChatWallpaper.Options previewDraft;
     string previewName;
     enum ThemePrompt { Import, Save, Rename, Delete }
     Action<Window, Window> showThemeDialog = (owner, prompt) => { prompt.Owner = owner; prompt.ShowDialog(); };
-    bool MatchesSavedTheme { get { return selectedSnapshot!=null && selectedSnapshot.SameAs(o,false); } }
+    // Startup, power and sound edits are saved, but leave the wallpaper identity
+    // (and therefore the user's independent light/dark pair) intact.
+    bool MatchesSavedTheme { get { return selectedSnapshot!=null && selectedSnapshot.SameAs(o,false,includeRuntime:false); } }
     string CurrentLibraryId { get { return MatchesSavedTheme ? activeLibraryId : null; } }
+
+    void ValidateRestoredLook(ChatWallpaper.Options restored){
+        foreach(var file in new[]{restored.Image,restored.Sidebar.Image})
+            if(!String.IsNullOrEmpty(file))ThemeFile.Validate(file);
+        // A stale or temporarily unreadable shelf cannot establish deletion.
+        // Check before changing the editor draft or the client's palette.
+        if(restored.LibraryId!=null&&!Array.Exists(store.Library.StableList(),e=>e.Id==restored.LibraryId))
+            restored.LibraryId=null;
+    }
 
     void LibraryStatus(string text, bool error = false)
     {
@@ -141,8 +154,37 @@ sealed partial class DragonStudio
 
     void DeleteTheme(Entry item)
     {
-        ThemeDialog(ThemePrompt.Delete, item.Name, n => { store.Library.Delete(item); return item; },
-            (saved, title) => RefreshShelf("已从我的主题中删除副本。"));
+        string key="#"+item.Id;
+        bool hasProfile=DayNight.Has(o.LocalProfiles,key);
+        // Prepare before deletion, assign only after confirmed shelf success.
+        // A cancelled or rejected operation leaves all local profiles intact.
+        string remaining=hasProfile?DayNight.Write(o.LocalProfiles,key,null,null):null;
+        var targets=entries;
+        ThemeDialog(ThemePrompt.Delete, item.Name, replacement => {
+            Entry target=null;
+            if(ThemeAutomation.UserKey(replacement)){
+                target=Array.Find(targets,e=>"#"+e.Id==replacement);
+                if(target==null)throw new IOException("替换主题暂不可用，请重新选择。");
+                var draft=store.Library.Load(target);
+                if(draft.NativeLaunch||!draft.NeedsSession)throw new IOException("请选择可用于自动切换的聊天主题。");
+            }
+            store.Library.Delete(item,target);
+            return item;
+        },(saved,replacement)=>{
+            bool changed=Plan.References(key,hasProfile);
+            // A recents-only link is hidden by the shelf filter and dropped
+            // on the next normal save. It must not turn deletion into an edit.
+            if(changed){Plan.Retire(key,replacement);PlanChanged();}
+            if(hasProfile)o.LocalProfiles=remaining;
+            visits.Remove(key);
+            if(projectSelection==key)projectSelection=replacement;
+            if(ThemeAutomation.Unpack(initial.LocalPlan).References(key,false))LibraryRulesRemoved=true;
+            string message=replacement!=null?"已删除副本，已换绑到「"+ThemeLabel(replacement)+"」。":
+                changed?"已删除副本并清理关联。":"已从我的主题中删除副本。";
+            if(hasProfile)message+="保存后移除此副本的昼夜方案。";
+            else if(changed&&AutomationDirty)message+="保存后计划生效。";
+            RefreshShelf(message);
+        },key,hasProfile);
     }
 
     void LoadTheme(Entry item)
@@ -166,7 +208,69 @@ sealed partial class DragonStudio
             ok => LibraryStatus("主题已导出。"));
     }
 
-    void ThemeDialog(ThemePrompt kind, string name, Func<string, Entry> commit, Action<Entry, string> done)
+    // The shelf operation is immediate. Keep schedule edits in the ordinary
+    // draft so changing a binding cannot implicitly save an unfinished look.
+    Func<string> RemovalOptions(Window dialog,StackPanel body,string key)
+    {
+        if(Plan.Broken){
+            body.Children.Add(Text("暂时无法核对计划。删除只移除副本，计划文件会保留。",12,true));
+            return null;
+        }
+        if(!Plan.References(key))return null;
+        var matches=Plan.Projects.Where(p=>p.Key==key)
+            .OrderByDescending(p=>ThemeAutomation.SameRoot(p.Root,Plan.Pinned)).ToArray();
+        var uses=new System.Collections.Generic.List<string>();
+        if(matches.Length>0)uses.Add(matches.Length+" 个工作区");
+        if(Plan.DayKey==key)uses.Add("日间");
+        if(Plan.NightKey==key)uses.Add("夜间");
+        if(Plan.Stars.Contains(key))uses.Add("收藏");
+        bool canReplace=uses.Count>0;
+        if(Plan.Recent.Contains(key))uses.Add("最近预览");
+        var info=new StackPanel();
+        var title=Text(String.Join("  ·  ",uses),13);
+        title.Foreground=link;title.FontWeight=FontWeights.SemiBold;
+        info.Children.Add(title);
+        if(matches.Length>0){
+            var roots=new StackPanel();
+            foreach(var rule in matches){
+                bool pinned=ThemeAutomation.SameRoot(rule.Root,Plan.Pinned);
+                var path=Text((pinned?"已固定  ·  ":"")+rule.Root,12,!pinned);
+                path.ToolTip=rule.Root;path.Margin=new Thickness(0,2,4,3);
+                roots.Children.Add(path);
+            }
+            info.Children.Add(new ScrollViewer{Content=roots,MaxHeight=82,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
+        }
+        var card=Card(info,new Thickness(12,6,12,8));card.Background=Contrast?surface:soft;
+        card.Margin=new Thickness(0,6,0,7);body.Children.Add(card);
+        if(!canReplace){
+            body.Children.Add(Text("这条最近预览将不再显示，历史快照保留。",12,true));
+            return null;
+        }
+        var keys=new string[]{null}.Concat(galleryKeys).Concat(entries.Select(e=>"#"+e.Id).Where(k=>k!=key)).ToArray();
+        var choices=PlanCombo("删除后的关联处理");
+        foreach(string resource in new[]{"GalleryPaper","GalleryEdge","GalleryLink","GalleryTint"})
+            dialog.Resources[resource]=Resources[resource];
+        choices.Items.Add(PlanItem("解除关联，按原计划回退"));
+        foreach(string k in keys.Skip(1))choices.Items.Add(PlanItem((ThemeAutomation.UserKey(k)?"我的 · ":"换绑到 · ")+ThemeLabel(k)));
+        choices.SelectedIndex=0;
+        var detail=Text("",12,true);
+        Action describe=()=>{
+            var fallback=new System.Collections.Generic.List<string>();
+            if(matches.Length>0)fallback.Add("解除相关工作区绑定");
+            if(Plan.DayKey==key)fallback.Add("日间用「海风编译」");
+            if(Plan.NightKey==key)fallback.Add("夜间用「深夜电台」");
+            if(Plan.Stars.Contains(key))fallback.Add("取消原收藏");
+            detail.Text=(choices.SelectedIndex>0?"将关联转给「"+ThemeLabel(keys[choices.SelectedIndex])+"」":
+                String.Join("，",fallback))+"。保存后计划生效，历史快照保留。";
+        };
+        choices.SelectionChanged+=delegate{describe();};describe();
+        body.Children.Add(choices);body.Children.Add(detail);
+        return ()=>choices.SelectedIndex>0?keys[choices.SelectedIndex]:null;
+    }
+
+    void ThemeDialog(ThemePrompt kind, string name, Func<string, Entry> commit, Action<Entry, string> done,
+        string removedKey=null, bool hasProfile=false)
     {
         if (showcase || libraryBusy) return;
         bool deleting = kind == ThemePrompt.Delete, importing = kind == ThemePrompt.Import;
@@ -181,6 +285,7 @@ sealed partial class DragonStudio
         dialog.Resources[typeof(Button)] = Resources[typeof(Button)];
         if (!Contrast) dialog.Resources[typeof(TextBox)] = Resources[typeof(TextBox)];
         dialog.Resources["FocusRing"] = Resources["FocusRing"];
+        dialog.Resources["FocusInset"] = Resources["FocusInset"];
         dialog.SourceInitialized += delegate {
             if (Contrast) return;
             int night = o.DarkStudio ? 1 : 0;
@@ -190,7 +295,10 @@ sealed partial class DragonStudio
         };
 
         var body = new StackPanel { Margin = new Thickness(24, 19, 24, 17) };
-        dialog.Content = body;
+        if(deleting){
+            dialog.Content=new ScrollViewer{Content=body,MaxHeight=Math.Max(150,SystemParameters.WorkArea.Height-68),
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        }else dialog.Content=body;
         var heading = new DockPanel();
         var icon = Symbol(deleting ? "\uE74D" : renaming ? "\uE8AC" : importing ? "\uE8E5" : "\uE74E", 19);
         icon.Foreground = deleting ? NoticeBrush : link;
@@ -199,10 +307,16 @@ sealed partial class DragonStudio
         heading.Children.Add(Text(deleting ? "删除「" + name + "」？" : renaming ? "重命名主题" :
             importing ? "导入主题" : "保存当前主题", 19));
         body.Children.Add(heading);
-        body.Children.Add(Text(deleting ? "将永久删除「我的主题」中的副本。\n原始文件、当前预览和已应用的设置都会保留。" :
+        body.Children.Add(Text(deleting ? "将永久删除「我的主题」中的副本。\n原始文件、当前通用外观和历史快照都会保留。" :
             renaming ? "只更改主题库中的名称，原始文件名保持不变。" :
             importing ? "存入后可随时切换。选择「仅预览」时，主题只会载入当前草稿。" :
             "在本机保存龙娘设置和当前可见的壁纸。客户端配色单独管理。", 13, true));
+        if(deleting&&hasProfile){
+            var note=Text("此副本有独立昼夜方案。保存后将移除此方案，回到基础方案。其他主题的昼夜参数不变。",13);
+            note.Foreground=link;
+            body.Children.Add(note);
+        }
+        var replacement=deleting?RemovalOptions(dialog,body,removedKey):null;
 
         var input = new TextBox { Text = name, MaxLength = 40, Background = soft, Foreground = ink,
             CaretBrush = ink, BorderBrush = Brushes.Transparent, Padding = new Thickness(11, 8, 11, 8),
@@ -224,6 +338,7 @@ sealed partial class DragonStudio
         var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
         body.Children.Add(row);
         bool accepted = false, pending = false;
+        string chosenKey=null;
         var cancel = Btn("取消", dialog.Close);
         cancel.IsCancel = true;
         cancel.IsDefault = deleting;
@@ -238,8 +353,10 @@ sealed partial class DragonStudio
         input.TextChanged += delegate { hint.Text = ""; };
         Action<bool> submit = previewOnly => {
             if (pending) return;
-            string chosen = previewOnly ? null : input.Text;
+            chosenKey=replacement==null?null:replacement();
+            string chosen = deleting ? chosenKey : previewOnly ? null : input.Text;
             pending = true;
+            if(deleting)body.IsEnabled=false;
             row.IsEnabled = input.IsEnabled = false;
             hint.Foreground = link;
             hint.Text = deleting ? "正在删除…" : previewOnly ? "正在载入…" : "正在保存…";
@@ -253,6 +370,7 @@ sealed partial class DragonStudio
                     {
                         hint.Foreground = NoticeBrush;
                         hint.Text = task.IsCanceled ? "操作已取消。" : task.Exception.GetBaseException().Message;
+                        body.IsEnabled=true;
                         row.IsEnabled = input.IsEnabled = true;
                         if (deleting) cancel.Focus();
                         else { input.Focus(); input.SelectAll(); }
@@ -275,6 +393,6 @@ sealed partial class DragonStudio
         libraryBusy = true;
         try { showThemeDialog(this, dialog); }
         finally { libraryBusy = false; }
-        if (accepted) done(result, input.Text.Trim());
+        if (accepted) done(result, deleting ? chosenKey : input.Text.Trim());
     }
 }

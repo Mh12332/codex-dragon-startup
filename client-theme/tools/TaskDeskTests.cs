@@ -28,6 +28,20 @@ internal static class TaskDeskTests
         var none=new View[0];
         var running=new[]{E("running",-30000)};
         var waiting=new[]{E("waiting",500)};
+        foreach(var reason in new[]{"deliver","seen","quiet","dismiss","expired","resolved"}){
+            d.Reset(T);
+            var both=new[]{E("completed",100,B),waiting[0]};
+            d.Update(both.Take(1).ToArray(),none,T+150,true,false);
+            Check(d.Update(both.Take(1).ToArray(),none,T+1400,true,false).Single().SessionId==B,"first toast");
+            d.Update(both,none,T+1800,true,false,true);
+            Check(d.Update(both,none,T+3100,true,false,true)==null,"busy queues second toast");
+            d.Update(null,new[]{new View(A,false,T+3200,true)},T+3300,reason!="quiet",reason=="seen",true);
+            if(reason=="dismiss")d.DismissAlerts();
+            var deferred=d.Update(reason=="resolved"?running:both,none,T+(reason=="expired"?22000:4200),true,false);
+            Check(reason=="deliver"?deferred!=null&&deferred.Single().SessionId==A:deferred==null,"deferred toast "+reason);
+            Check(d.Update(both,none,T+23500,true,false)==null,"no immediate replay");
+        }
+        d.Reset(T);
         Check(d.Update(null,none,T,true,false)==null&&d.Items==null,"not loaded");
         Check(d.Update(running,none,T,true,false)==null&&d.Running==1,"no start popup");
         Check(d.Update(waiting,none,T+600,true,false)==null&&d.Waiting==1,"queue");
@@ -50,6 +64,16 @@ internal static class TaskDeskTests
             var note=d.Update(row,none,T+1450,true,false);
             Check(note!=null&&note.Single().State==state,"notify "+state);
             Check(d.Update(row,none,T+3000,true,false)==null,"once "+state);
+            d.Reset(T);d.Update(row,none,T+200,true,false);
+            Check(d.Update(null,none,T+1450,true,false)==null&&d.Items==null,"partial poll "+state);
+            Check(d.Update(row,none,T+2700,true,false).Single().State==state&&
+                d.Update(row,none,T+4100,true,false)==null,"recover without duplicate "+state);
+            foreach(string reason in new[]{"expired","quiet","seen","removed","resolved"}){
+                d.Reset(T);d.Update(row,none,T+200,true,false);
+                d.Update(null,new[]{new View(A,false,T+1250,true)},T+1450,reason!="quiet",reason=="seen");
+                Check(d.Update(reason=="removed"?new Entry[0]:reason=="resolved"?running:row,none,
+                    reason=="expired"?T+20000:T+2800,true,false)==null,reason+" during gap "+state);
+            }
             d.Reset(T);
             d.Update(row,none,T+200,false,false);
             Check(d.Update(row,none,T+3100,true,false)==null,"no replay after focus "+state);

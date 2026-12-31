@@ -196,21 +196,32 @@ sealed partial class StudioPreview:FrameworkElement
     partial void DrawMovie(DrawingContext d,Pic p,Rect dest);
     void Paint(DrawingContext d,Pic p,Rect region,Rect bounds,bool side,Color paper){
         if(!p.Enabled)return;
-        bool moving=MovieReady&&p==Value;
+        bool moving=MovieReady&&p==MovieLayer&&(p!=Value||!Value.StillWallpaper);
         var item=ImageFor(p,moving||p.Strength==0?0:p.Blur);
         if(item==null)return;
         var img=item.Source;
         double a=bounds.Width/img.PixelWidth,b=bounds.Height/img.PixelHeight;
         double scale=(p.Contain && Value.SidebarMode!="shared"?Math.Min(a,b):Math.Max(a,b))*p.Zoom/100;
         var dest=Position(bounds,img.PixelWidth*scale,img.PixelHeight*scale,p);
+        bool pair=p==Value&&Value.DuoFrame;
+        if(pair){
+            var chat=bounds;
+            if(Value.SidebarMode=="shared"){
+                double sw=Math.Round(ActualWidth*SideFraction);
+                chat=new Rect(bounds.X+sw,bounds.Y,Math.Max(1,bounds.Width-sw),bounds.Height);
+            }
+            dest=DuoBounds(bounds,chat,item.Aspect,p);
+        }
         if(p==Target){viewport=bounds;artwork=dest;}
         if(p.Strength==0)return;
         double unit=Math.Max(.1,Math.Min(2,LayoutScale));
-        if(!side&&DrawPortrait(d,p,item,region,unit))return;
+        if(!side&&!pair&&DrawPortrait(d,p,item,region,unit))return;
         d.PushClip(new RectangleGeometry(region));
         d.PushOpacity(p.Strength*.01*(side?1-Value.Frost*.0036:FocusDepth));
+        int masks=pair?FeatherPair(d,bounds,dest):0;
         if(moving)DrawMovie(d,p,dest);
         else d.DrawImage(p.Blur==0?img:item.Soft,dest);
+        while(masks-->0)d.Pop();
         d.Pop();
         if(!side&&Value.Reading>0){
             // Match readingMask in chat-wallpaper.js in unscaled chat units.
@@ -233,7 +244,7 @@ sealed partial class StudioPreview:FrameworkElement
         if(p.FadeMode=="custom"&&System.Text.RegularExpressions.Regex.IsMatch(p.FadeColor??"","^#[a-fA-F0-9]{6}$"))
             tint=(Color)ColorConverter.ConvertFromString(p.FadeColor);
         var upper=Mix(paper,tint,.11);
-        var bottom=Mix(paper,SampleColor(item.Pixels,dest,bounds,bounds.Bottom-lower*.38,paper),p.Strength*.01);
+        var bottom=Mix(paper,SampleColor(item.Pixels,dest,bounds,bounds.Bottom-lower*.38,paper),pair&&p.FadeMode=="auto"?.18:p.Strength*.01);
         double t=46*unit/depth;
         var wash=new LinearGradientBrush(new GradientStopCollection{
             Stop(paper,1,0),Stop(Mix(paper,upper,.4),1,24*unit/depth),Stop(upper,.95,t),
@@ -243,6 +254,21 @@ sealed partial class StudioPreview:FrameworkElement
             Stop(bottom,.82,0),Stop(bottom,.6,.32),Stop(bottom,.2,.68),Stop(bottom,0,1)
         },new Point(0,1),new Point());
         d.DrawRectangle(fade,null,new Rect(bounds.X,bounds.Bottom-lower,bounds.Width,lower));
+        if(pair){
+            double strip=Math.Min(70*unit,bounds.Height*.19);
+            var foot=new LinearGradientBrush(new GradientStopCollection{
+                Stop(paper,1,0),Stop(paper,1,36.0/70),Stop(paper,0,1)
+            },new Point(0,1),new Point());
+            d.DrawRectangle(foot,null,new Rect(bounds.X,bounds.Bottom-strip,bounds.Width,strip));
+        }else if(!side){
+            // Match the protection beneath the workspace and status labels.
+            double strip=Math.Min(148*unit,bounds.Height*.38);
+            var foot=new LinearGradientBrush(new GradientStopCollection{
+                Stop(paper,1,0),Stop(paper,1,37.0/148),Stop(paper,.88,52.0/148),
+                Stop(paper,.43,80.0/148),Stop(paper,.09,116.0/148),Stop(paper,0,1)
+            },new Point(0,1),new Point());
+            d.DrawRectangle(foot,null,new Rect(bounds.X,bounds.Bottom-strip,bounds.Width,strip));
+        }
         d.DrawRectangle(wash,null,new Rect(bounds.X,bounds.Top,bounds.Width,depth));
         d.Pop();
     }
@@ -276,7 +302,8 @@ sealed partial class StudioPreview:FrameworkElement
         d.Pop();
     }
     bool SharedStamp {
-        get { return RailDecorated && SidePattern!="classic" && Value.SidebarMode=="shared" && !ThemeFile.IsMovie(Value.Image); }
+        get { return RailDecorated && SidePattern!="classic" && Value.SidebarMode=="shared" &&
+            (SidePattern=="duet"||!ThemeFile.IsMovie(Value.Image)); }
     }
     // The shared sidebar's contrast veil is independent of ornament strength.
     // Keep both in the frozen foreground so dragging an image never redraws them.
@@ -327,12 +354,8 @@ sealed partial class StudioPreview:FrameworkElement
         }
         d.Pop();d.Pop();
     }
-    void Sidebar(DrawingContext d,Rect side,Brush ink,Brush quiet,Brush accent,Brush selected){
-        double width=side.Width;
-        d.PushClip(new RectangleGeometry(side));
-        bool rail=width<124;
-        double icon=rail?width*.5:24;
-        double start=side.Top+30;
+    void SidebarLayers(DrawingContext d,Rect side){
+        double width=side.Width,start=side.Top+30;
         if(RailDecorated){
             if(SharedStamp)SidebarStamp(d,side);
             var veil=new LinearGradientBrush(new GradientStopCollection{
@@ -343,6 +366,14 @@ sealed partial class StudioPreview:FrameworkElement
             Silver(d,0,start+66,width,.57);
             d.DrawRoundedRectangle(Sheen(.1),null,new Rect(8,side.Bottom-44,width-16,36),8,8);
         }
+    }
+    void Sidebar(DrawingContext d,Rect side,Brush ink,Brush quiet,Brush accent,Brush selected){
+        double width=side.Width;
+        d.PushClip(new RectangleGeometry(side));
+        bool rail=width<124;
+        double icon=rail?width*.5:24;
+        double start=side.Top+30;
+        SidebarLayers(d,side);
         Label(d,"\uE70F",icon,start,17,ink,Glyph,true);
         Label(d,"\uE721",icon,start+38,17,ink,Glyph,true);
         if(!rail){
@@ -378,7 +409,7 @@ sealed partial class StudioPreview:FrameworkElement
     // Freeze the foreground separately so dragging, video updates and slider
     // ticks do not re-shape and measure the same UI text on every frame.
     DrawingGroup foreground;
-    string lastColors;
+    string lastColors,lastArtwork;
     double lastDpi;
     Rect lastSide,lastChat;
     SolidColorBrush surface;
@@ -388,15 +419,17 @@ sealed partial class StudioPreview:FrameworkElement
         string colors=Palette.Get(Dark,"surface")+Palette.Get(Dark,"ink")+Palette.Get(Dark,"accent")
             +Palette.Get(Dark,"contrast")+"|"+LayoutScale+"|"+Conversation+Value.CrownHue+Value.WorkspaceStyle+ChatDecorated+
             RailDecorated+SharedStamp+Value.StyleMessages+Value.StyleComposer+SidePattern+"|"+InputPattern+"|"+MessagePattern+Value.PixelTrim+Typing+"|"+Value.DecorIntensity;
+        colors+="|"+Value.BoostMuted+"|"+Value.CodeGuard;
         if(ColorSample||Conversation)colors+=Palette.Get(Dark,"skill")+Palette.Get(Dark,"diffAdded")+Palette.Get(Dark,"diffRemoved");
-        if(foreground!=null&&lastSide==side&&lastChat==chat&&lastDpi==dpi&&lastColors==colors)return;
+        if(foreground!=null&&lastSide==side&&lastChat==chat&&lastDpi==dpi&&lastColors==colors&&lastArtwork==Value.Image)return;
+        lastArtwork=Value.Image;
         double w=chat.Right,h=chat.Bottom,lh=chat.Top,sw=side.Width;
         surface=new SolidColorBrush((Color)ColorConverter.ConvertFromString(Palette.Get(Dark,"surface")));
         Tones();
         var next=new DrawingGroup();
         using(var d=next.Open()){
             var ink=B(Palette.Get(Dark,"ink"));var quiet=ink.Clone();
-            quiet.Opacity=.68+Int32.Parse(Palette.Get(Dark,"contrast"))*.0025;
+            quiet.Opacity=Value.BoostMuted?.94:.68+Int32.Parse(Palette.Get(Dark,"contrast"))*.0025;
             var accent=B(Palette.Get(Dark,"accent"));var selection=accent.Clone();selection.Opacity=.2;
             var rule=ink.Clone();rule.Opacity=.16;
             edge=new Pen(rule,1.2);
@@ -461,6 +494,22 @@ sealed partial class StudioPreview:FrameworkElement
         var outer=new Rect(.6,.6,w-1.2,h-1.2);
         d.PushClip(new RectangleGeometry(outer,11,11));
         d.DrawRectangle(surface,null,new Rect(0,0,w,h));
+        PaintBackdrop(d,side,chat,all,paper);
+        if(o.TopLight==true&&!SystemParameters.HighContrast){
+            if(o.Enabled&&o.Strength>0&&!o.NativeLaunch&&o.Light>0&&o.Crown!="classic")
+                PaintHeader(d,chat,paper);
+            var band=new Rect(w*.20,2,w*.638,lh-4);
+            CrownArt.Paint(d,band,o.Crown,o.CrownHue,o.Light*.01,o.Glint?sheen:null,CrownArt.OnLight(paper));
+        }
+        d.DrawDrawing(foreground);
+        d.Pop();
+        d.DrawRoundedRectangle(null,edge,outer,11,11);
+    }
+    // Readability samples and the editor share every crop, blur and fade.
+    // Keep text out of the sample, otherwise glyphs get counted as wallpaper.
+    void PaintBackdrop(DrawingContext d,Rect side,Rect chat,Rect all,Color paper){
+        var o=Value;
+        double sw=side.Width,h=all.Bottom;
         viewport=artwork=Rect.Empty;
         if(!o.NativeLaunch&&!SystemParameters.HighContrast){
             bool shared=o.SidebarMode=="shared";
@@ -486,14 +535,5 @@ sealed partial class StudioPreview:FrameworkElement
                 }
             }
         }
-        if(o.TopLight==true&&!SystemParameters.HighContrast){
-            if(o.Enabled&&o.Strength>0&&!o.NativeLaunch&&o.Light>0&&o.Crown!="classic")
-                PaintHeader(d,chat,paper);
-            var band=new Rect(w*.20,2,w*.638,lh-4);
-            CrownArt.Paint(d,band,o.Crown,o.CrownHue,o.Light*.01,o.Glint?sheen:null);
-        }
-        d.DrawDrawing(foreground);
-        d.Pop();
-        d.DrawRoundedRectangle(null,edge,outer,11,11);
     }
 }

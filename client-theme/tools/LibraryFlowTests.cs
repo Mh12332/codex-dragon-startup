@@ -90,7 +90,7 @@ static class LibraryFlowTests
         using (var file = File.Create(Path.Combine(output, prefix + name + ".png"))) png.Save(file);
     }
     static void Prompt(DragonStudio studio, Action start, string screenshot, string action, string value = null, string retry = null,
-        Action afterRejection = null)
+        Action afterRejection = null, Action<Window> inspect = null)
     {
         Exception error = null;
         bool visited = false;
@@ -123,6 +123,7 @@ static class LibraryFlowTests
                         input.Text = retry;
                     }
                 }
+                if(inspect!=null)inspect(dialog);
                 Render(dialog, screenshot);
                 Press(dialog, action);
                 Until(() => closed);
@@ -244,6 +245,7 @@ static class LibraryFlowTests
         var named = store.Library.Save("晨间副本", current);
         store.Library.Save("备用副本", current);
         current.LibraryId = named.Id;
+        current.LocalProfiles=DayNight.Write(null,"lunasol",current,null);
         store.Save(current);
         Func<DragonStudio> reopen = () => {
             var fresh = new ChatWallpaper(root, DragonContext.StillPath);
@@ -305,6 +307,84 @@ static class LibraryFlowTests
         Check(!studio.Unsaved && !Find(studio, "保存并应用").IsEnabled, "absent library entry on reopen");
         studio.Close();
     }
+    static void DeletionFlow(string root, bool rebind, bool linked=true)
+    {
+        prefix=!linked?"profile-":rebind?"swap-":"fallback-";
+        var store=new ChatWallpaper(root,DragonContext.StillPath);
+        var manual=store.Read(new DragonContext.Preferences());
+        DragonStudio.ApplyPreset(manual,"soft","off");
+        var old=store.Library.Save("测试副本",manual);
+        var target=store.Library.Save("可用副本",manual);
+        string key="#"+old.Id;
+        var plan=new ThemeAutomation{Mode="daily",OnlyFavorites=true};
+        if(linked){
+            plan.DayKey=key;plan.Pinned=@"D:\测试工作区";
+            plan.Bind(plan.Pinned,key);plan.Bind(@"D:\其它工作区",key);plan.Stars.Add(key);
+            plan.Recent.Add(key);
+        }
+        plan.Stars.Add("lunasol");plan.Push(manual,"历史外观",DateTime.Now);
+        var first=manual.Copy();first.CropX=9;
+        var second=manual.Copy();second.CropX=88;
+        var kept=DayNight.Write(DayNight.Write(null,"soft",second,first),"#"+target.Id,first,null);
+        manual.LocalProfiles=DayNight.Write(kept,key,first,second);
+        manual.LibraryId=old.Id;
+        manual.LocalPlan=plan.Pack();store.Save(manual);
+        var config=Path.Combine(root,"sample.toml");
+        File.WriteAllText(config,"[desktop]\nappearanceTheme='"+(rebind?"dark":"light")+"'\n");
+        manual.DarkStudio=rebind;
+        var w=new DragonStudio(store,manual,()=>"测试",(h,v)=>{},new ClientColors(config));
+        Render(w);Press(w,"我的主题");Render(w);
+        Action remove=()=>Press(w,"删除「测试副本」");
+        Action<Window> inspect=d=>{
+            var content=(FrameworkElement)d.Content;
+            var lines=All<TextBlock>(content).Select(t=>t.Text).ToArray();
+            Check(lines.Any(s=>s.Contains("独立昼夜方案")&&s.Contains("基础方案")), "warn about removing this copy's profile");
+            if(!linked){Check(!All<ComboBox>(content).Any(),"no replacement needed for a standalone profile");return;}
+            var choice=All<ComboBox>(content).Single(c=>AutomationProperties.GetName(c)=="删除后的关联处理");
+            Check(lines.Any(s=>s.Contains("2 个工作区")&&s.Contains("日间")&&s.Contains("收藏")) &&
+                  lines.Any(s=>s.Contains("已固定")&&s.Contains("测试工作区")), "delete shows actual impact");
+            Check(choice.SelectedIndex==0 && !choice.Items.Cast<ComboBoxItem>().Any(i=>i.Content.ToString().Contains("测试副本")),
+                "safe fallback default, no self-binding");
+            if(rebind)choice.SelectedItem=choice.Items.Cast<ComboBoxItem>().Single(i=>i.Content.ToString().Contains("可用副本"));
+        };
+        Prompt(w,remove,"linked","取消",inspect:inspect);
+        Check(!w.Unsaved && !w.LibraryRulesRemoved&&store.Library.List().Length==2,"cancelling does not change the plan or shelf");
+        Prompt(w,remove,null,"删除副本",inspect:inspect);
+        Check(w.Unsaved&&w.LibraryRulesRemoved==linked&&store.Library.List().Single().Id==target.Id,"only related rules or profile become dirty");
+        var pending=store.Read(new DragonContext.Preferences());
+        Check(ThemeAutomation.Unpack(pending.LocalPlan).References(key)==linked&&pending.LocalProfiles==manual.LocalProfiles,
+            "preserve settings until explicit save");
+        if(!rebind){
+            // The file has been removed, but the user undoes the draft and
+            // closes the editor. A later cleanup must find even a profile
+            // with no schedule, favorite, project or history link.
+            Press(w,"撤销修改");Render(w);
+            Check(!w.Unsaved,"discarding cleanup leaves no pending settings");w.Close();
+            w=new DragonStudio(store,pending,()=>"测试",(h,v)=>{},new ClientColors(config));
+            w.Build(9);Render(w,"repair");
+            if(linked)Check(All<TextBlock>((FrameworkElement)w.Content).Any(b=>b.Text.Contains("固定工作区的主题已移除")),
+                "retired pinned project never presented as active");
+            var guard=Path.Combine(target.Folder,".library.lock");
+            using(var held=new FileStream(guard,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
+                Press(w,"清理失效关联");
+                Check(!w.Unsaved,"concurrent mutation prevents retirement");
+            }
+            Press(w,"清理失效关联");Render(w);
+            Check(w.Unsaved&&store.Read(new DragonContext.Preferences()).LocalProfiles==manual.LocalProfiles,
+                "recovered cleanup staged until save");
+        }
+        Press(w,"保存并应用");
+        var reopened=store.Read(new DragonContext.Preferences());
+        var after=ThemeAutomation.Unpack(reopened.LocalPlan);
+        Check(!after.References(key)&&after.History.Single().Name=="历史外观"&&reopened.SameAs(manual,false),"history and applied look survive");
+        Check(!DayNight.Has(reopened.LocalProfiles,key)&&reopened.LocalProfiles==kept &&
+            DayNight.Resolve(reopened,false).CropX==88&&DayNight.Resolve(reopened,true).CropX==9&&
+            DayNight.Resolve(reopened,false,"#"+target.Id).CropX==9,"only the deleted profile is removed");
+        Check(rebind ? after.DayKey=="#"+target.Id && after.Projects.Count==2 && after.Pinned==plan.Pinned &&
+            after.Resolve(DateTime.Now,0,null)=="#"+target.Id && after.Stars.Contains("#"+target.Id):
+            after.Pinned==null && after.Projects.Count==0 && after.DayKey=="coast" && after.Resolve(DateTime.Now,0,null)=="lunasol",
+            "deletion choice reflected in persisted plan");
+    }
     [STAThread] static void Main()
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -314,6 +394,9 @@ static class LibraryFlowTests
         try
         {
             SelectionFlow(Path.Combine(root, "selection"));
+            DeletionFlow(Path.Combine(root,"swap"),true);
+            DeletionFlow(Path.Combine(root,"fallback"),false);
+            DeletionFlow(Path.Combine(root,"profile"),false,false);
             Exercise(Path.Combine(root, "light"), false);
             Exercise(Path.Combine(root, "dark"), true);
         }

@@ -9,8 +9,8 @@ using System.Windows.Media.Animation;
 // Frozen drawings are shared by the window, detail viewer and style swatches.
 static partial class CrownArt
 {
-    internal static readonly string[] Styles={"aurora","lunar","line","classic"};
-    internal static readonly string[] Hues={"dawn","violet","glacier","rose","petal","lagoon","ember","frost"};
+    internal static readonly string[] Styles={"aurora","lunar","line","classic","syzygy"};
+    internal static readonly string[] Hues={"dawn","violet","glacier","rose","petal","lagoon","ember","frost","duet"};
     internal static string Style(string value){return Array.IndexOf(Styles,value)<0?"aurora":value;}
     internal static string Hue(string value){return Array.IndexOf(Hues,value)<0?"dawn":value;}
     internal sealed class Pigment
@@ -21,6 +21,14 @@ static partial class CrownArt
             Gold=Rgb(gold);Brass=Rgb(brass);Pearl=Rgb(pearl);
         }
         static Color Rgb(uint bits){return Color.FromRgb((byte)(bits>>16),(byte)(bits>>8),(byte)bits);}
+        // Thin, exposed strokes need greater separation from the paper than
+        // highlights inside an opaque gemstone. Keep their original hue.
+        internal Color Accent(bool day){return day?Mix(Shadow,Ink,.25):Mix(Body,Light,.32);}
+        internal Color Foil(bool day){return day?Mix(Brass,Ink,.24):Gold;}
+        internal Color Sun(bool day){return day?Mix(Body,Ink,.36):Mix(Body,Gold,.27);}
+    }
+    static Color Mix(Color a,Color b,double ratio){
+        return Color.FromRgb((byte)(a.R+(b.R-a.R)*ratio),(byte)(a.G+(b.G-a.G)*ratio),(byte)(a.B+(b.B-a.B)*ratio));
     }
     static readonly Pigment[] palettes={
         new Pigment(0x241A48,0x53438E,0x9983E7,0xDAC3FF,0xFFD78F,0xAD7338,0xFFFAE6),
@@ -30,22 +38,42 @@ static partial class CrownArt
         new Pigment(0x511E3A,0xB53B6F,0xF491B0,0xFFD5E8,0xFFE0B3,0xBC7553,0xFFFCF2),
         new Pigment(0x0C3246,0x167373,0x3CB4A3,0xA7EDFF,0xB2F8DC,0x257D73,0xF3FFFB),
         new Pigment(0x4A1C29,0xAB4234,0xF48948,0xFFC58F,0xFFE89F,0xA9651F,0xFFF8E4),
-        new Pigment(0x192751,0x4A64A4,0x84A1F2,0xBCDFFF,0xE0F5FF,0x6284B6,0xF8FDFF)
+        new Pigment(0x192751,0x4A64A4,0x84A1F2,0xBCDFFF,0xE0F5FF,0x6284B6,0xF8FDFF),
+        new Pigment(0x23143F,0x5D419B,0xED392C,0xC4B1F4,0xFFE081,0x8D5014,0xFFF4D5)
     };
     internal static Pigment Palette(string hue){return palettes[Array.IndexOf(Hues,Hue(hue))];}
+    // Match the conversation header when users supply their own surface colour.
+    internal static bool OnLight(Color c){return .213*c.R+.715*c.G+.072*c.B>140;}
+    static double Luminance(Color c){return .2126*c.ScR+.7152*c.ScG+.0722*c.ScB;}
+    internal static SolidColorBrush LabelInk(Color paper,SolidColorBrush proposed,SolidColorBrush overlay=null){
+        if(overlay!=null)paper=Mix(paper,overlay.Color,overlay.Color.A/255.0);
+        double a=Luminance(paper),b=Luminance(proposed.Color);
+        if((Math.Max(a,b)+.05)/(Math.Min(a,b)+.05)>=4.5)return proposed;
+        return a>.179?Brushes.Black:Brushes.White;
+    }
+    internal static LinearGradientBrush Swatch(string hue,double angle){
+        var p=Palette(hue);
+        var sample=hue=="duet"?new LinearGradientBrush(new GradientStopCollection{
+            Stop(p.Light,0),Stop(p.Shadow,.42),Stop(p.Body,.43),Stop(p.Body,.71),Stop(p.Gold,1)
+        },angle):new LinearGradientBrush(new GradientStopCollection{
+            Stop(p.Shadow,0),Stop(p.Body,.4),Stop(p.Gold,1)
+        },angle);
+        sample.Freeze();
+        return sample;
+    }
     static readonly Dictionary<int,Brush> layers=new Dictionary<int,Brush>();
     static readonly Queue<int> recent=new Queue<int>();
-    internal static Brush Layer(string style,string hue,double width,double height){
+    internal static Brush Layer(string style,string hue,double width,double height,bool lightSurface=false){
         if(!(width>0&&height>0))return Brushes.Transparent;
         style=Style(style);
-        if(style=="classic")return ChromeDecoration.TopLight();
+        if(style=="classic")return ChromeDecoration.TopLight(lightSurface);
         int units=(int)Math.Round(Math.Max(1,Math.Min(256,width/height))*4);
         int tone=Array.IndexOf(Hues,Hue(hue));
-        int id=(Array.IndexOf(Styles,style)*Hues.Length+tone)*2048+units;
+        int id=((Array.IndexOf(Styles,style)*Hues.Length+tone)*2048+units)*2+(lightSurface?1:0);
         lock(layers){
             Brush brush;
             if(layers.TryGetValue(id,out brush))return brush;
-            brush=new Engraving(units*8,palettes[tone],Hues[tone]).Draw(style);
+            brush=new Engraving(units*8,palettes[tone],Hues[tone],lightSurface).Draw(style);
             if(recent.Count>=48)layers.Remove(recent.Dequeue());
             recent.Enqueue(id);layers.Add(id,brush);
             return brush;
@@ -58,10 +86,10 @@ static partial class CrownArt
         return new LinearGradientBrush(new GradientStopCollection(stops),new Point(0,0),vertical?new Point(0,1):new Point(1,0));
     }
 
-    internal static void Paint(DrawingContext dc,Rect area,string style,string hue,double level,Brush sheen){
+    internal static void Paint(DrawingContext dc,Rect area,string style,string hue,double level,Brush sheen,bool lightSurface=false){
         if(area.Width<1 || area.Height<1 || level<=0 || SystemParameters.HighContrast)return;
         if(style=="classic")area.Inflate(-area.Width*.088,-area.Height*.144);
-        var brush=Layer(style,hue,area.Width,area.Height);
+        var brush=Layer(style,hue,area.Width,area.Height,lightSurface);
         dc.PushOpacity(Math.Min(1,level));
         dc.DrawRectangle(brush,null,area);
         if(sheen!=null){
@@ -101,8 +129,11 @@ static partial class CrownArt
         readonly double half;
         DrawingContext dc;
         readonly Brush metal,opal;
-        internal Engraving(double width,Pigment pigment,string hue){
-            p=pigment;half=width/2;this.hue=hue;
+        readonly bool day;
+        readonly Color accent,foil;
+        internal Engraving(double width,Pigment pigment,string hue,bool lightSurface){
+            p=pigment;half=width/2;this.hue=hue;day=lightSurface;
+            accent=p.Accent(day);foil=p.Foil(day);
             metal=Ramp(true,Stop(p.Gold,0),Stop(p.Pearl,.29),Stop(p.Brass,.51),Stop(p.Gold,.78),Stop(p.Pearl,1));
             opal=Ramp(true,Stop(p.Light,0),Stop(p.Body,.36),Stop(p.Shadow,.68),Stop(p.Light,1));
         }
@@ -110,32 +141,36 @@ static partial class CrownArt
             var bounds=new Rect(-half,-16,half*2,32);
             var drawing=new DrawingGroup{ClipGeometry=new RectangleGeometry(bounds)};
             using(dc=drawing.Open()){
-                var haze=style=="line"?p.Light:p.Body;
-                Halo(0,0,half*.96,15.8,haze,style=="line"?(byte)26:(byte)64);
-                Halo(0,0,Math.Min(half*.73,132),14,p.Shadow,style=="line"?(byte)23:(byte)68);
-                double fit=Math.Min(1,half/64);
-                dc.PushTransform(new ScaleTransform(fit,fit));
-                for(int side=-1;side<=1;side+=2){
-                    dc.PushTransform(new ScaleTransform(side,1));
-                    double edge=half/fit;
-                    if(style=="aurora")Wing(edge);
-                    else if(style=="lunar")Sky(edge);
-                    else Thread(edge);
-                    if(Seasonal)SeasonTrail(edge,style,side);
-                    dc.Pop();
-                }
-                if(Seasonal)SeasonSeal(style);
-                else if(style=="aurora")Jewel();
-                else if(style=="lunar")Moon();
-                else {
-                    Halo(0,0,20,12,p.Light,119);
-                    Path("M0,-9 L6,0 0,9 -6,0 Z",Fill(p.Ink,137),metal,1.1);
-                    Flare(0,0,4.9,p.Pearl);
-                }
-                dc.Pop();
+                if(style=="syzygy")Syzygy();
+                else DrawStone(style);
             }
             var result=new DrawingBrush(drawing){Viewbox=bounds,ViewboxUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
             result.Freeze();return result;
+        }
+        void DrawStone(string style){
+            var haze=style=="line"?p.Light:p.Body;
+            Halo(0,0,half*.96,15.8,haze,style=="line"?(byte)26:(byte)64);
+            Halo(0,0,Math.Min(half*.73,132),14,p.Shadow,style=="line"?(byte)23:(byte)68);
+            double fit=Math.Min(1,half/64);
+            dc.PushTransform(new ScaleTransform(fit,fit));
+            for(int side=-1;side<=1;side+=2){
+                dc.PushTransform(new ScaleTransform(side,1));
+                double edge=half/fit;
+                if(style=="aurora")Wing(edge);
+                else if(style=="lunar")Sky(edge);
+                else Thread(edge);
+                if(Seasonal)SeasonTrail(edge,style,side);
+                dc.Pop();
+            }
+            if(Seasonal)SeasonSeal(style);
+            else if(style=="aurora")Jewel();
+            else if(style=="lunar")Moon();
+            else {
+                Halo(0,0,20,12,p.Light,119);
+                Path("M0,-9 L6,0 0,9 -6,0 Z",Fill(p.Ink,day?(byte)222:(byte)155),metal,1.1);
+                Flare(0,0,4.9,p.Pearl);
+            }
+            dc.Pop();
         }
         void Path(string data,Brush fill,Brush stroke=null,double weight=1){
             dc.DrawGeometry(fill,stroke==null?null:new Pen(stroke,weight),Geometry.Parse(data));
@@ -153,8 +188,8 @@ static partial class CrownArt
         }
         void Star(double x,double y,double radius){
             Halo(x,y,radius*2.6,radius*1.8,p.Gold,96);
-            Flare(x,y,radius*1.3,p.Brass);
-            Flare(x,y,radius,p.Gold);
+            Flare(x,y,radius*1.36,day?p.Ink:p.Brass);
+            Flare(x,y,radius,day?p.Brass:p.Gold);
             dc.DrawEllipse(Fill(p.Pearl),null,new Point(x,y),radius*.28,radius*.28);
         }
         void Curve(Brush stroke,double size,double x,double y,double a,double b,double c,double e,double ex,double ey){
@@ -168,9 +203,9 @@ static partial class CrownArt
         void Wing(double edge){
             double length=Math.Min(188,edge*.60);
             double tip=length*.9;
-            var trail=Ramp(false,Stop(p.Light,0,184),Stop(p.Body,.32,202),Stop(p.Gold,.60,175),Stop(p.Body,1,0));
-            Curve(trail,1.02,10,4,edge*.37,-15,edge*.55,10,edge,0);
-            Curve(Ramp(false,Stop(p.Light,0,160),Stop(p.Body,.58,114),Stop(p.Light,1,0)),.8,
+            var trail=Ramp(false,Stop(accent,0,204),Stop(accent,.32,216),Stop(foil,.60,185),Stop(accent,1,0));
+            Curve(trail,1.11,10,4,edge*.37,-15,edge*.55,10,edge,0);
+            Curve(Ramp(false,Stop(accent,0,178),Stop(accent,.58,131),Stop(accent,1,0)),.89,
                 12,6,edge*.34,17,edge*.55,-11,edge*.96,-2);
             Curve(Ramp(false,Stop(p.Body,0,0),Stop(p.Body,.4,111),Stop(p.Light,1,0)),.58,
                 tip*.55,-9,edge*.50,-12,edge*.69,13,edge*.91,4);
@@ -190,9 +225,9 @@ static partial class CrownArt
             Path("M17,5 C42,15 64,3 88,1 C69,4 53,13 23,8 Z",Fill(p.Body,151));
             Path("M32,6 L53,1 78,0 56,3 Z",Fill(p.Light,166));
             dc.Pop();
-            Curve(Ramp(false,Stop(p.Brass,0),Stop(p.Gold,.16),Stop(p.Pearl,.34),Stop(p.Gold,.72,169),Stop(p.Brass,1,0)),.98,
+            Curve(Ramp(false,Stop(p.Brass,0),Stop(foil,.16),Stop(day?p.Brass:p.Pearl,.34),Stop(foil,.72,206),Stop(p.Brass,1,0)),1.13,
                 10,1,31,-11,tip*.61,-.8,length,-12);
-            Curve(Ramp(false,Stop(p.Gold,0,245),Stop(p.Brass,.23,166),Stop(p.Pearl,.54,203),Stop(p.Body,1,0)),.79,
+            Curve(Ramp(false,Stop(foil,0,245),Stop(p.Brass,.23,185),Stop(day?accent:p.Pearl,.54,203),Stop(p.Body,1,0)),.87,
                 8,5,length*.38,17,tip*.83,-6,length*.98,-2);
             if(edge>=98){
                 Star(length*.49,-3.6,3.5);
@@ -209,7 +244,7 @@ static partial class CrownArt
             for(int j=0;j<Math.Min(25,edge/17);j++){
                 double x=18+(edge-22)*dots.NextDouble(),y=dots.NextDouble()*18-9;
                 double size=j%5==0?1.05:.55;
-                dc.DrawEllipse(Fill((j%3==0?p.Gold:p.Light),(byte)(175*(1-x/edge)+44)),null,new Point(x,y),size,size);
+                dc.DrawEllipse(Fill((j%3==0?foil:accent),(byte)(175*(1-x/edge)+44)),null,new Point(x,y),size,size);
             }
         }
         void Jewel(){
@@ -229,13 +264,13 @@ static partial class CrownArt
         }
         void Sky(double edge){
             double orbit=Math.Min(130,edge*.59);
-            Curve(Ramp(false,Stop(p.Body,0,230),Stop(p.Light,.27,156),Stop(p.Body,.62,116),Stop(p.Body,1,0)),.93,
+            Curve(Ramp(false,Stop(accent,0,230),Stop(accent,.27,185),Stop(accent,.62,145),Stop(accent,1,0)),1.05,
                 10,-7,edge*.24,-20,edge*.42,16,edge,-2);
-            Curve(Ramp(false,Stop(p.Gold,0,180),Stop(p.Brass,.28,182),Stop(p.Gold,.54,203),Stop(p.Brass,1,0)),.8,
+            Curve(Ramp(false,Stop(foil,0,199),Stop(foil,.28,193),Stop(foil,.54,224),Stop(foil,1,0)),.95,
                 7,7,edge*.31,21,edge*.61,-14,edge,0);
             Curve(Ramp(false,Stop(p.Body,0,199),Stop(p.Body,.38,75),Stop(p.Light,1,0)),.74,
                 12,-5,edge*.21,-18,edge*.58,18,edge*.95,3);
-            var axis=Ramp(false,Stop(p.Body,0),Stop(p.Light,.37,165),Stop(p.Body,1,0));
+            var axis=Ramp(false,Stop(accent,0),Stop(accent,.37,165),Stop(accent,1,0));
             dc.DrawLine(new Pen(axis,.78),new Point(18,0),new Point(edge*.96,0));
             for(int i=1;i<6;i++){
                 double x=14+(orbit-14)*i/6;
@@ -263,12 +298,12 @@ static partial class CrownArt
         }
         void Thread(double edge){
             double a=Math.Min(edge*.48,97);
-            dc.DrawLine(new Pen(Ramp(false,Stop(p.Gold,0),Stop(p.Brass,.23),Stop(p.Body,.51,207),Stop(p.Light,1,0)),.94),new Point(12,0),new Point(edge*.98,0));
+            dc.DrawLine(new Pen(Ramp(false,Stop(foil,0),Stop(foil,.23),Stop(accent,.51,224),Stop(accent,1,0)),1.18),new Point(12,0),new Point(edge*.98,0));
             Path("M9,0 L15,-1.7 19,0 15,1.7 Z",metal);
             Star(a,0,3.4);
             if(edge>158){
-                dc.DrawEllipse(Fill(p.Body,200),null,new Point(a+9,0),1.2,1.2);
-                dc.DrawEllipse(Fill(p.Body,132),null,new Point(a+15,0),.8,.8);
+                dc.DrawEllipse(Fill(accent,200),null,new Point(a+9,0),1.2,1.2);
+                dc.DrawEllipse(Fill(accent,132),null,new Point(a+15,0),.8,.8);
             }
         }
     }
@@ -279,6 +314,11 @@ sealed class CrownBand : FrameworkElement
     string style,hue;
     double level;
     LinearGradientBrush sheen;
+    bool lightSurface;
+    internal bool LightSurface{
+        get{return lightSurface;}
+        set{if(value!=lightSurface){lightSurface=value;InvalidateVisual();}}
+    }
 
     internal CrownBand(){
         IsHitTestVisible=false;Focusable=false;ClipToBounds=true;
@@ -302,6 +342,6 @@ sealed class CrownBand : FrameworkElement
         InvalidateVisual();
     }
     protected override void OnRender(DrawingContext dc){
-        CrownArt.Paint(dc,new Rect(RenderSize),style,hue,level,sheen);
+        CrownArt.Paint(dc,new Rect(RenderSize),style,hue,level,sheen,lightSurface);
     }
 }

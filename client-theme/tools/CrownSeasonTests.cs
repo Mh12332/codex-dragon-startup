@@ -8,11 +8,11 @@ using System.Windows.Media.Imaging;
 static class CrownSeasonTests
 {
     static readonly string[] seasons={"petal","lagoon","ember","frost"};
-    static readonly string[] styles={"aurora","lunar","line"};
+    static readonly string[] styles={"aurora","lunar","line","syzygy"};
     static void Showcase(){
         const int width=900,height=96,gap=10;
         var names=new[]{"樱粉","雨青","枫糖","雪蓝"};
-        var designs=new[]{"星翼","月相","星弦"};
+        var designs=new[]{"星翼","月相","星弦","日月同辉"};
         var light=new SolidColorBrush(Color.FromRgb(245,245,251));
         var dark=new SolidColorBrush(Color.FromRgb(21,21,34));
         var group=new System.Windows.Controls.StackPanel();
@@ -43,15 +43,20 @@ static class CrownSeasonTests
                 var brush=CrownArt.Layer(style,hue,width,height);
                 if(!brush.IsFrozen || !seen.Add(brush))throw new Exception("Shared layer key "+hue+" "+style);
                 if(brush!=CrownArt.Layer(style,hue,width,height))throw new Exception("Uncached "+hue+" "+style);
+                var day=CrownArt.Layer(style,hue,width,height,true);
+                if(!day.IsFrozen||!seen.Add(day)||day!=CrownArt.Layer(style,hue,width,height,true))
+                    throw new Exception("Missing light layer "+hue+" "+style);
             }
-            if(CrownArt.Layer("classic",hue,width,height)!=ChromeDecoration.TopLight())
+            if(CrownArt.Layer("classic",hue,width,height)!=ChromeDecoration.TopLight() ||
+                CrownArt.Layer("classic",hue,width,height,true)!=ChromeDecoration.TopLight(true) ||
+                ChromeDecoration.TopLight()==ChromeDecoration.TopLight(true))
                 throw new Exception("Classic artwork changed");
         }
         int row=0;
         using(var d=visual.RenderOpen()){
             foreach(var hue in seasons)foreach(var style in styles){
-                var brush=CrownArt.Layer(style,hue,width,height);
                 foreach(var background in new[]{dark,light}){
+                    var brush=CrownArt.Layer(style,hue,width,height,background==light);
                     var rect=new Rect(0,row*height,width,height);
                     d.DrawRectangle(background,null,rect);
                     d.PushOpacity(.76);
@@ -72,6 +77,7 @@ static class CrownSeasonTests
         Showcase();
         if(CrownArt.Hue("unknown")!="dawn"||CrownArt.Hue(null)!="dawn")
             throw new Exception("Hue fallback");
-        Console.WriteLine("PASS 8 crown palettes, distinct frozen layers, classic fallback, 72 seasonal swatches");
+        Console.WriteLine("PASS "+CrownArt.Hues.Length+" crown palettes, distinct frozen layers, classic fallback, "+
+            (3*2*seasons.Length*styles.Length)+" seasonal swatches");
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -19,7 +18,7 @@ sealed partial class DragonStudio
 
     void AddSearch(DockPanel body){
         findTheme=ShelfAction("\uE721","搜索主题",OpenSearch,true);
-        findTheme.ToolTip="搜索全部主题    Ctrl+F";
+        findTheme.ToolTip="搜索和筛选主题，空格组合多个关键词    Ctrl+F";
         AutomationProperties.SetAcceleratorKey(findTheme,"Ctrl+F");
         Add(shelfBar,findTheme,Dock.Left);
 
@@ -28,19 +27,25 @@ sealed partial class DragonStudio
         close.ToolTip="退出搜索    Esc";
         Add(searchArea,close,Dock.Right);
         matchesLabel=Text("",13,true);
-        matchesLabel.Margin=new Thickness(14,0,7,0);
+        matchesLabel.Margin=new Thickness(10,0,4,0);
         matchesLabel.VerticalAlignment=VerticalAlignment.Center;
         Add(searchArea,matchesLabel,Dock.Right);
-        var icon=Symbol("\uE721",17);
-        icon.Foreground=link;icon.Margin=new Thickness(0,0,10,0);
-        Add(searchArea,icon,Dock.Left);
+        AddSearchFilter();
+        searchArea.SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
+            if(sender!=searchArea)return;
+            CompactButton(close,e.NewSize.Width<570);
+        };
 
         var field=new Grid{Height=35,VerticalAlignment=VerticalAlignment.Center};
-        searchBox=new TextBox{MaxLength=72,Background=soft,Foreground=ink,BorderBrush=Brushes.Transparent,
+        searchBox=new TextBox{MaxLength=72,Background=soft,Foreground=ink,BorderBrush=edge,
             Padding=new Thickness(11,0,34,0),VerticalContentAlignment=VerticalAlignment.Center,CaretBrush=ink};
+        searchBox.IsKeyboardFocusedChanged+=delegate(object sender,DependencyPropertyChangedEventArgs e){
+            ((TextBox)sender).BorderBrush=(bool)e.NewValue?link:edge;
+        };
         AutomationProperties.SetName(searchBox,"查找主题");
-        var hint=Text(showcase?"主题、角色、画风或配色":"主题、角色、画风、配色或收藏名",13,true);
-        hint.Margin=new Thickness(12,0,4,0);
+        searchBox.ToolTip="按名称、角色、画风或配色查找，多个关键词用空格分隔";
+        var hint=Text("搜索主题、画风或配色，空格组合关键词",13,true);
+        hint.Margin=new Thickness(12,0,12,0);
         hint.VerticalAlignment=VerticalAlignment.Center;
         hint.TextWrapping=TextWrapping.NoWrap;hint.TextTrimming=TextTrimming.CharacterEllipsis;
         hint.IsHitTestVisible=false;
@@ -73,6 +78,11 @@ sealed partial class DragonStudio
 
     void SearchShortcut(object sender,KeyEventArgs e){
         if(page!=0||expanded||galleryHero==null||libraryBusy||e.Handled)return;
+        // The open list owns Escape and page navigation, just like the series picker.
+        if(Searching&&searchFilter.IsDropDownOpen){
+            if(e.Key==Key.F8||(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control))searchFilter.IsDropDownOpen=false;
+            else return;
+        }
         if(e.Key==Key.F8&&Keyboard.Modifiers==ModifierKeys.None){
             e.Handled=true;seriesPicker.IsDropDownOpen=false;if(!e.IsRepeat)OpenGallery();
         }else if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){
@@ -89,6 +99,7 @@ sealed partial class DragonStudio
         if(!Searching){
             searchOffset=inspector.VerticalOffset;
             ReadLibrary();
+            searchFilter.SelectedIndex=(int)SearchScope.All;
             searchArea.Visibility=Visibility.Visible;
             shelfBar.Visibility=Visibility.Collapsed;
             if(searchBox.Text.Length==0)ShowMatches(0);
@@ -119,10 +130,10 @@ sealed partial class DragonStudio
     string SearchWords(int i){
         if(searchIndex==null)searchIndex=new string[galleryKeys.Length];
         if(searchIndex[i]!=null)return searchIndex[i];
-        string role=i<CharacterStart?"Astra":characterNames[i-CharacterStart];
-        string aliases=role=="Astra"?"阿斯特拉 阿斯拉 龙娘":role=="Codex"?"小白龙":
-            role=="ChatGPT"?"GPT 大白龙 白龙娘":role=="Duo"?"双人 Astra Codex":"黑龙娘";
-        if(role=="Studio")aliases="群像 阿斯特拉 龙娘 Astra Codex ChatGPT";
+        string role=GalleryRole(i);
+        string aliases=SearchAliases(i,role);
+        int seconds=MotionSeconds(galleryKeys[i]);
+        string media=seconds>0?"动态壁纸 视频 动画壁纸 循环 MP4 motion animated "+seconds+"秒 "+seconds+"s":"静态壁纸 静图 插画 图片 still";
         string set=seriesNames[Array.IndexOf(seriesStarts,CollectionFor(i))];
         if(i>=SpecialStart&&i<SeasonsStart)set+=" "+artStyles[i-SpecialStart];
         if(i>=StoriesStart)set+=" "+StoryStyles[i-StoriesStart];
@@ -130,34 +141,22 @@ sealed partial class DragonStudio
         ApplyPreset(sample,galleryKeys[i],initial.IntroMode);
         int hue=Array.IndexOf(CrownArt.Hues,sample.CrownHue);
         int mark=Array.IndexOf(StudioMotifs.Keys,sample.Motif);
-        return searchIndex[i]=String.Join(" ",galleryNames[i],galleryHints[i],galleryKeys[i],role,aliases,set,
-            hue>=0?toneLabels[hue]:"",mark>=0?StudioMotifs.Names[mark]:"",sample.CrownHue,sample.Motif);
+        // "luna" is also an old internal key for the 星航 motif. A search
+        // for Luna should find the character, not unrelated spaceship art.
+        return searchIndex[i]=String.Join(" ",galleryNames[i],galleryHints[i],galleryKeys[i],role,aliases,set,media,
+            hue>=0?toneLabels[hue]:"",HueKeywords(sample.CrownHue),mark>=0?StudioMotifs.Names[mark]:"",sample.CrownHue,sample.Motif=="luna"?"":sample.Motif);
     }
 
     void ShowMatches(int pageNumber){
         const int pageSize=PerPage;
-        var words=searchBox.Text.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
-        Predicate<string> match=text=>Array.TrueForAll(words,word=>text.IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0);
-        // Nonnegative indices are built-ins, negative indices refer to entries.
-        var hits=new List<int>();
-        Action saved=()=>{
-            for(int i=0;i<entries.Length;i++)if(match(entries[i].Name+" 我的主题 收藏"))hits.Add(~i);
-        };
-        if(showLibrary)saved();
-        foreach(int start in seriesStarts)
-            for(int i=start;i<galleryKeys.Length&&CollectionFor(i)==start;i++)
-                if(match(SearchWords(i)))hits.Add(i);
-        if(!showLibrary)saved();
+        var hits=FilteredThemes();
         matchesLabel.Text=hits.Count+" 项";
         matchesLabel.ToolTip=libraryError;
         Array.Clear(galleryChecks,0,galleryChecks.Length);
         galleryGrid.Children.Clear();inspector.Content=galleryGrid;
         if(hits.Count==0){
             Pager(0,0,null);
-            var note=Text(libraryError==null?"没有匹配的主题，换个关键词试试。":"内置主题无匹配项，暂时无法读取收藏。",14,true);
-            note.TextAlignment=TextAlignment.Center;
-            note.VerticalAlignment=VerticalAlignment.Center;
-            inspector.Content=Card(note,new Thickness(15));
+            inspector.Content=NoSearchResults();
         }else{
             int pages=(hits.Count+pageSize-1)/pageSize;
             pageNumber=Math.Max(0,Math.Min(pageNumber,pages-1));

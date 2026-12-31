@@ -10,7 +10,7 @@ using Opt = ChatWallpaper.Options;
 
 // The filename carries the stable ID and display name. A library item is
 // exactly one self-contained .dragon, independent of the source and cache.
-sealed class ThemeLibrary
+sealed partial class ThemeLibrary
 {
     internal sealed class Entry
     {
@@ -56,13 +56,21 @@ sealed class ThemeLibrary
     {
         foreach (string path in new[] {root, folder})
         {
-            if (!Directory.Exists(path))
+            // Directory.Exists silently returns false for access errors too.
+            // Only a confirmed absence should be reported as an empty shelf.
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (Exception ex)
             {
+                if (!(ex is FileNotFoundException || ex is DirectoryNotFoundException)) throw;
                 if (!create) return false;
                 Directory.CreateDirectory(path);
+                attributes = File.GetAttributes(path);
             }
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("主题库目录是链接，已停止操作。");
+            if ((attributes & FileAttributes.Directory) == 0)
+                throw new IOException("主题库目录暂不可用，原有计划会保留。");
         }
         return true;
     }
@@ -86,6 +94,14 @@ sealed class ThemeLibrary
         return new DirectoryInfo(folder).EnumerateFiles("*"+Extension)
             .Select(Inspect).Where(e => e != null).OrderByDescending(e => e.SavedUtc)
             .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    // Before retiring IDs take a fresh inventory while writers are excluded.
+    // An unavailable shelf is an error, not permission to clear the plan.
+    internal Entry[] StableList()
+    {
+        if (!Available()) return new Entry[0];
+        using (Lock()) return List();
     }
 
     // Never accept a path from the UI. Re-check the listing before opening or
@@ -166,9 +182,17 @@ sealed class ThemeLibrary
         }
     }
 
-    internal void Delete(Entry item)
+    internal void Delete(Entry item, Entry replacement = null)
     {
-        using (Lock()) File.Delete(Resolve(item));
+        using (Lock())
+        {
+            if (replacement != null)
+            {
+                if (item == null || replacement.Id == item.Id) throw new IOException("请另选一套主题。");
+                Resolve(replacement);
+            }
+            File.Delete(Resolve(item));
+        }
     }
 
     internal Opt Load(Entry item)

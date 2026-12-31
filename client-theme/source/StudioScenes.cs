@@ -35,6 +35,10 @@ sealed partial class DragonStudio
         if(!SamplePicker||previewCaption==null||preview==null)return;
         var v=preview.Value;
         string caption="工作区预览";
+        if(v.DuoFrame&&v.Enabled&&!v.NativeLaunch&&v.Strength>0)
+            caption="预览 · 双人同框";
+        if(v.StillWallpaper&&ThemeFile.IsMovie(v.Image)&&v.Enabled&&!v.NativeLaunch&&v.Strength>0)
+            caption="预览 · 静读封面";
         if(v.PortraitFrame&&v.Enabled&&!v.NativeLaunch&&v.Strength>0&&!ThemeFile.IsMovie(v.Image))
             caption=preview.FramedSample()?"预览 · 人物靠右":"预览 · 自动全景";
         previewCaption.Tag=caption;

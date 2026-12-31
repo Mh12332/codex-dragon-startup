@@ -18,13 +18,25 @@ const list=(source,name)=>JSON.parse("["+source.match(new RegExp("\\b"+name+"\\s
     .replace(/(^|,)\s*\.(\d)/g,"$10.$2")+"]");
 const start=Number(gallery.match(/\bStoriesStart\s*=\s*(\d+)/)[1]);
 const character=Number(gallery.match(/\bCharacterStart\s*=\s*(\d+)/)[1]);
-const keys=list(gallery,"galleryKeys").slice(start,start+10);
+const allStories=list(gallery,"galleryKeys").slice(start);
+// Keep the 4.0 portrait-specific checks intact. Later presets use
+// independent cropping and overrides, tested with their exported payloads
+// in test-all-appearances.cjs instead of a reconstructed configuration.
+const keys=allStories.slice(0,10);
 assert.deepEqual(keys,["pudding","whale","friday","bug","soda","cat","office","enter","quest","roof"]);
-const y=list(gallery,"focalY").slice(start-character,start-character+keys.length);
+assert.deepEqual(allStories.slice(10),[
+    "bell","sumi","pop","wick","relay","seal","echo","volt",
+    "prism","folio","orrery","rosette","arcade","karst","loom","orbit"
+]);
+const editionFocalX=list(stories,"EditionFocalX");
+assert.equal(editionFocalX.length,allStories.length-10);
+assert(editionFocalX.every(x=>Number.isInteger(x) && x>=0 && x<=100));
+const y=list(gallery,"focalY").slice(start-character);
 const pixels=new Set([...presets.match(/\bo\.PixelTrim=([^;]+)/)[1].matchAll(/"(\w+)"/g)].map(m=>m[1]));
 const values=["Motifs","Hues","Crowns","Strength","Reading","Light","Scales"].map(k=>list(stories,"Story"+k));
-assert(values.every(a=>a.length===keys.length));
-assert.equal(y.length,keys.length);
+for(const array of [...values,y,...["Styles","Tops","Heights"].map(k=>list(stories,"Story"+k))]){
+    assert.equal(array.length,allStories.length,"story metadata out of sync");
+}
 function configuration(i,overrides={}){
     const key=keys[i], [motif,hue,design,strength,reading,level,portraitScale]=values.map(a=>a[i]);
     return {

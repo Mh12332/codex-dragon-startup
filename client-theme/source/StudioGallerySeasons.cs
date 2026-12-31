@@ -40,8 +40,10 @@ sealed partial class DragonStudio
         return serial.ToString("00")+"  /  "+(name=="GPT Image 2"?"IMAGE 2":name.ToUpperInvariant());
     }
     // Reuse the workspace motifs and the actual palette of each card.
-    static readonly DrawingImage[] seals=new DrawingImage[MomentsStart-SeasonsStart+5];
+    // Allocate after the partial class has initialized all catalogue arrays.
+    static DrawingImage[] seals;
     static FrameworkElement ThemeMark(int index,Color color){
+        if(seals==null)seals=new DrawingImage[galleryKeys.Length-SeasonsStart];
         if(seals[index]==null){
             var art=new DrawingGroup();
             int trip=index-seasonLabels.Length;

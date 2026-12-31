@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>角色画册 · Codex Dragon</title>
+<title>主题画册 · Codex Dragon</title>
 <style>
 :root {
   --ink: #28273b;
@@ -190,6 +190,25 @@ dialog img { display: block; width: 100%; max-height: 48vh; object-fit: contain;
 dialog p { line-height: 1.8; font-size: 13px }
 dialog a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px }
 dialog .shortcut { color: var(--muted) }
+#finder { width: min(520px,94vw); padding: 16px; background: var(--paper) }
+#finder .row { gap: 8px }
+#finder input {
+  min-width: 0; flex: 1; height: 40px; padding: 0 12px; font: inherit;
+  border: 1px solid #8887; border-radius: 8px; color: var(--ink); background: transparent;
+}
+#finder input:focus { outline-offset: 1px }
+#found { margin: 9px 4px; font-size: 12px; color: var(--muted) }
+#results { max-height: min(47vh,430px); overflow-y: auto; overscroll-behavior: contain }
+#results [role=option] {
+  display: grid; grid-template-columns: 2em 1fr; padding: 10px 8px;
+  border-radius: 8px; cursor: pointer; align-items: center;
+}
+#results [role=option]:hover { background: #80808012 }
+#results [role=option][aria-selected=true] { background: #8080801a; box-shadow: inset 3px 0 var(--accent) }
+#results small { color: var(--muted); font-size: 12px; margin-left: 9px; display: inline-block }
+#results span { color: var(--accent); font-family: Georgia, serif }
+#results p { font-size: 12px; color: var(--muted); grid-column: 2 }
+#results b { font-weight: 600 }
 @media(prefers-color-scheme: dark) {
   :root {--ink:#f7f7fb;--muted:#bbbcd2;--paper:#171925;--accent:#e1c0d4;color-scheme:dark}
   @supports (color:color-mix(in srgb, red, blue)) {
@@ -285,21 +304,24 @@ dialog .shortcut { color: var(--muted) }
   min-width:0; flex:1; gap:clamp(12px,1.3vw,21px);
 }
 .strip select {
-  min-width:112px; height:36px; border-radius:8px; color:var(--accent); cursor:pointer;
+  min-width:134px; height:36px; border-radius:8px; color:var(--accent); cursor:pointer;
   background:var(--paper); font:600 13px "Microsoft YaHei UI",sans-serif; padding-inline:9px;
   border:1px solid currentColor;
 }
+.strip select optgroup {color:var(--muted)}
+.strip select option {color:var(--ink);font-weight:500}
+.chapter.panorama :is(img,canvas) {object-position:center}
 .strip .chapter { display:none }
 .strip .chapter.current {
-  display:grid; grid-template-columns:repeat(var(--count),minmax(0,1fr));
+  display:grid; grid-template-columns:repeat(var(--count),minmax(36px,1fr));
   width:min(100%,calc(var(--count) * 88px)); min-width:0; gap:clamp(8px,1vw,16px);
+  overflow-x:auto; scrollbar-width:thin; padding:9px; overscroll-behavior-inline:contain;
 }
 .strip .chapter strong {display:none}
 .strip button { aspect-ratio:1.33; width:100%; max-height:72px }
 @media(max-width: 810px),(max-aspect-ratio:1/1) {
   .strip {justify-content:space-between;flex:none}
-  .strip .chapter.current {max-width:calc(100% - 135px)}
-  .strip select {min-width:102px}
+  .strip .chapter.current {max-width:calc(100% - 150px)}
 }
 @media(max-width:525px) {
   .strip {flex-direction:column;align-items:stretch;gap:15px}
@@ -328,7 +350,8 @@ dialog .shortcut { color: var(--muted) }
 .immersive .tools { gap: 2px }
 .immersive .tools button, .immersive .tools .save { padding: 0; margin: 0; background: none; color: white }
 .immersive .tools :is(a,button):hover, .immersive .tools [aria-pressed=true] { background: #ffffff26 }
-#now { padding: 0 7px; white-space: nowrap; font-size: 13px }
+#now { padding: 0 7px; max-width: calc(100vw - 254px); white-space: nowrap; overflow: hidden; font-size: 13px }
+#now span { overflow:hidden; text-overflow:ellipsis }
 .immersive :focus-visible { outline-color: white; outline-offset: 0 }
 .immersive.quiet header { opacity: 0; pointer-events: none }
 .immersive.quiet, .immersive.quiet #art { cursor: none }
@@ -346,12 +369,15 @@ dialog .shortcut { color: var(--muted) }
         <path d="M1 20 4 29Q11 29 16 34M39 20 36 29Q29 29 24 34"/>
         <path fill="#c69c58" stroke="none" d="M20 1Q21 10 28 11Q21 12 20 20Q19 12 12 11Q19 10 20 1"/>
       </svg>
-      <h1>角色画册</h1><span>CODEX DRAGON</span>
+      <h1>主题画册</h1><span>CODEX DRAGON</span>
     </div>
     <div class="tools">
       <button class="immersive-only" data-step="-1" aria-label="上一张" title="上一张（←）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
-      <span class="immersive-only" id="now"></span>
+      <span class="immersive-only" id="now" aria-live="polite"><span></span></span>
       <button class="immersive-only" data-step="1" aria-label="下一张" title="下一张（→）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button id="find" aria-label="查找作品" aria-haspopup="dialog" aria-controls="finder" aria-keyshortcuts="/" title="查找作品（/）">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>查找</span>
+      </button>
       <button id="zoom" aria-pressed="false" aria-label="原尺寸" aria-keyshortcuts="1" title="原尺寸查看，拖动平移（1）">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path id="plus" d="M10 7v6"/></svg><span>原尺寸</span>
       </button>
@@ -379,11 +405,11 @@ dialog .shortcut { color: var(--muted) }
       <div><h2></h2><p class="meta"><span id="character"></span><span id="dimensions"></span></p></div>
     </div>
     <nav class="strip" aria-label="作品目录">
-      <select id="chapter" aria-label="作品系列" title="选择系列（PageUp / PageDown）"></select>
+      <select id="chapter" aria-label="作品系列" aria-keyshortcuts="PageUp PageDown" title="选择系列（PageUp / PageDown）"></select>
     </nav>
   </footer>
 </main>
-<dialog aria-labelledby="saveTitle">
+<dialog id="saveDialog" aria-labelledby="saveTitle">
   <div class="row">
     <strong id="saveTitle">保存 PNG 原图</strong>
     <button aria-label="关闭" title="关闭（Esc）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
@@ -392,13 +418,39 @@ dialog .shortcut { color: var(--muted) }
   <p>右键或长按上方图片，选择“图片另存为”。</p>
   <p class="shortcut">按住 Alt 单击 <a download></a> 可直接下载。</p>
 </dialog>
+<dialog id="finder" aria-label="查找作品">
+  <div class="row">
+    <input id="query" type="search" aria-label="查找作品" placeholder="搜索作品、角色、系列或画风" autocomplete="off" spellcheck="false"
+      role="combobox" aria-controls="results" aria-expanded="true" aria-autocomplete="list" aria-describedby="found">
+    <button aria-label="关闭查找" title="关闭（Esc）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+  </div>
+  <p id="found" role="status"></p>
+  <div id="results" role="listbox" aria-label="匹配的作品"></div>
+</dialog>
 <script>
 'use strict';
 const volumes = [
+  ['龙语来信', 8], ['无界艺境', 8, 'panorama'],
   ['奇遇放映', 5], ['工作日记', 5],
   ['漫游手记', 6], ['四季来信', 4], ['角色新作', 4], ['风格特辑', 4]
 ];
 const works = [
+  ['bell',   '铃响一刻',   '绫 Aya',        '#10614f', '#f0faf3', '昭和时装', '绫接起老电话，听筒里传来明天的铃声。', '复古 古董电话 薄荷绿 柿红'],
+  ['sumi',   '风过砚池',   '砚 Yan',        '#14576a', '#f5f7f4', '飞白水墨', '砚刚落笔，墨燕就乘风飞出了纸面。', '国画 燕子 墨黑 青蓝'],
+  ['pop',    '拆开彩蛋',   '霓 Nia',        '#a41461', '#fff4f9', '撞色拼贴', '霓戴上耳机，藏在尾奏里的彩蛋响了。', '音乐 流行 波普 粉红 蓝色 黄色'],
+  ['wick',   '借一盏灯',   '皮普 Pip',      '#874516', '#fff8e9', '铅笔童话', '皮普借来一盏灯，飞蛾却停在了她的鼻尖。', '彩铅 绘本 灯笼 琥珀 茶棕'],
+  ['relay',  '破晓速递',   'Iris',          '#9b4a32', '#fff5e9', '复古动画', '飞行信使 Iris 与纸飞机'],
+  ['seal',   '朱印校样',   '墨绛',          '#a5322b', '#faf3e9', '双色版画', '墨绛校对纸上的朱印'],
+  ['echo',   '潮声译馆',   '澪',            '#196d74', '#effaf8', '清透水彩', '澪聆听海螺里的潮声'],
+  ['volt',   '光栅突围',   'Volt',          '#5443a2', '#f3f2fb', '硬边漫画', 'Volt 在光栅间调试程序'],
+  ['prism',  '棱镜午后',   '无界艺境',      '#22558e', '#f2f8ff', '玻璃折光', '午后的光穿过玻璃，折成一叠冰蓝和浅紫。', '折射 光谱'],
+  ['folio',  '云端书库',   '无界艺境',      '#205786', '#f5faff', '云海幻想', '积云翻过书脊，藏书塔又高了一层。', '图书馆 蓝白 金色'],
+  ['orrery', '黄铜星历',   '无界艺境',      '#075f58', '#f2f8f3', '精密机械', '黄铜齿轮转过一格，星图上的夜空向西移去。', '天文 星盘 孔雀绿 铜色'],
+  ['rosette','夜开花窗',   '无界艺境',      '#5739a1', '#f7f3ff', '彩绘玻璃', '暮色落下，窗上的花才一瓣瓣亮起来。', '彩窗 彩色玻璃 玫瑰窗 蓝紫 绯红'],
+  ['arcade', '正午回廊',   '无界艺境',      '#985333', '#fdf5ed', '建筑光影'],
+  ['karst',  '千层青岚',   '无界艺境',      '#286860', '#f0f7f4', '纸雕山水'],
+  ['loom',   '经纬回声',   '无界艺境',      '#874369', '#fbf3f5', '抽象织物'],
+  ['orbit',  '寂静引力',   '无界艺境',      '#3b5386', '#f0f3fa', '极简太空'],
   ['pudding','深夜便利店', 'Astra + Codex', '#74508c', '#f8f2fc', '雨夜动画'],
   ['whale',  '云端列车',   'Codex',         '#365d9e', '#f2f7fe', '幻想动画'],
   ['friday', '星期五下班', 'Astra',         '#934729', '#fdf5eb', '日常赛璐璐'],
@@ -427,11 +479,13 @@ const works = [
   ['pencil', '小鸭调试',   'Codex',         '#8d6235', '#fbf7f1', '彩铅水彩'],
   ['pixel',  '像素终端',   'Astra',         '#6051a0', '#f5f3fb', '复古像素'],
   ['tide',   '蓝海龙吟',   'ChatGPT',       '#2b608b', '#f1f6fa', '蓝白木版']
-].map(([key,name,who,accent,paper,style]) => ({file:'astra-'+key+'.png',name,who,accent,paper,style}));
+].map(([key,name,who,accent,paper,style,scene,tags]) => ({key,file:'astra-'+key+'.png',name,who,accent,paper,style,scene,tags}));
+const latest = new Set(['bell','sumi','pop','wick','prism','folio','orrery','rosette']);
 const $ = selector => document.querySelector(selector);
 const body = document.body, frame = $('.frame'), art = $('#art'), save = $('.save');
 const full = $('#full'), zoom = $('#zoom'), missing = $('.missing');
-const saveDialog = $('dialog'), original = $('dialog a');
+const saveDialog = $('#saveDialog'), original = $('#saveDialog a');
+const finder = $('#finder'), query = $('#query'), results = $('#results');
 const number = i => String(i + 1).padStart(2, '0');
 let index = 0, detail = false, immersive = false, timer, gesture;
 let x = 0, y = 0;
@@ -439,12 +493,20 @@ let x = 0, y = 0;
 $('.counter span').textContent=String(works.length);
 const chapterAt=[], starts=[];
 const chapterPicker=$('#chapter');
-const chapters=volumes.map(([name,count],n)=>{
-  chapterPicker.add(new Option(name,n));
+function section(label, items) {
+  const group=document.createElement('optgroup');
+  group.label=label+' · '+items.reduce((sum, [,count])=>sum+count,0)+' 幅';
+  chapterPicker.append(group);
+  return group;
+}
+const featured=section('本期推荐',volumes.slice(0,2)), archive=section('典藏',volumes.slice(2));
+const chapters=volumes.map(([name,count,layout],n)=>{
+  (n<2?featured:archive).append(new Option(name+' · '+count+' 幅',n));
   starts.push(chapterAt.length);
   for(let i=0;i<count;i++)chapterAt.push(n);
   const group=document.createElement('div'), heading=document.createElement('strong');
   group.className='chapter';
+  if(layout)group.classList.add(layout);
   group.style.setProperty('--count',count);
   group.title='切换章节（PageUp / PageDown）';
   group.setAttribute('role','group');
@@ -455,6 +517,69 @@ const chapters=volumes.map(([name,count],n)=>{
   return group;
 });
 chapterPicker.onchange = () => show(starts[chapterPicker.selectedIndex]);
+// Search only local captions. A result jumps to its normal place in the book,
+// so chapter shortcuts and full-screen browsing keep their usual order.
+const searchText = works.map((work,i) => {
+  const [chapter,,layout] = volumes[chapterAt[i]];
+  return [number(i),work.key,work.name,work.who,work.style,work.scene,work.tags,chapter,
+    layout==='panorama'?'无人艺术 无角色 空景':'GPT 龙娘 人物',
+    latest.has(work.key)?'本期新作 新增':''].join(' ').toLowerCase();
+});
+let selectedResult;
+function focusResult(row) {
+  selectedResult?.setAttribute('aria-selected','false');
+  selectedResult = row;
+  if (!row) { query.removeAttribute('aria-activedescendant'); return; }
+  row.setAttribute('aria-selected','true');
+  query.setAttribute('aria-activedescendant',row.id);
+  row.scrollIntoView({block:'nearest'});
+}
+function findWorks(opening=false) {
+  const words = query.value.trim().toLowerCase().split(/\s+/);
+  results.replaceChildren();
+  works.forEach((work,i) => {
+    // “角色新作” is also the name of an older chapter.
+    if (!words.every(word=>word==='新作'?latest.has(work.key):searchText[i].includes(word))) return;
+    const row = document.createElement('div');
+    row.setAttribute('role','option');
+    row.setAttribute('aria-selected','false');
+    row.id = 'work-'+i;
+    const serial = document.createElement('span'), title = document.createElement('b');
+    const meta = document.createElement('small'), label = document.createElement('div');
+    serial.textContent = number(i);
+    title.textContent = work.name;
+    meta.textContent = [work.who,work.style,latest.has(work.key)?'新作':''].filter(Boolean).join(' · ');
+    label.append(title,meta);
+    row.append(serial,label);
+    if (work.scene) {
+      const caption = document.createElement('p');
+      caption.textContent = work.scene;
+      row.append(caption);
+    }
+    row.onclick = () => { finder.close(); show(i); };
+    results.append(row);
+  });
+  const count = results.childElementCount;
+  $('#found').textContent = count ? count+' 幅　↑ ↓ 选择，回车查看' : '没有找到作品，试试“新作”“龙娘”或“无人艺术”。';
+  focusResult((opening && $('#work-'+index)) || results.firstElementChild);
+}
+function openFinder() {
+  finder.showModal();
+  findWorks(true);
+  query.focus();
+  query.select();
+}
+$('#find').onclick = openFinder;
+query.oninput = () => findWorks();
+query.onkeydown = e => {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key==='ArrowDown') focusResult(selectedResult?.nextElementSibling || results.firstElementChild);
+  else if (e.key==='ArrowUp') focusResult(selectedResult?.previousElementSibling || results.lastElementChild);
+  else if (e.key==='Enter') selectedResult?.click();
+  else if (e.key==='Escape') finder.close();
+  else return;
+  e.preventDefault();
+};
 // Render only the current chapter. At most two previews are decoding even
 // when rapidly paging across chapters. Cache just the small canvases.
 let active = 0;
@@ -477,7 +602,7 @@ function nextPreview() {
 const thumbs = works.map((work, i) => {
   const button = document.createElement('button');
   button.textContent = number(i);
-  button.title = [number(i), work.name, work.who, work.style].filter(Boolean).join(' · ');
+  button.title = [number(i), work.name, work.who, work.style, work.scene].filter(Boolean).join(' · ');
   button.setAttribute('aria-label', button.title);
   const thumb = new Image();
   thumb.alt = '';
@@ -502,7 +627,15 @@ const thumbs = works.map((work, i) => {
   return button;
 });
 
+function revealThumbnail() {
+  const strip = chapters[chapterAt[index]];
+  if (strip.scrollWidth<=strip.clientWidth) return;
+  const bounds = strip.getBoundingClientRect(), tile = thumbs[index].getBoundingClientRect();
+  if (tile.left<bounds.left+9) strip.scrollLeft+=tile.left-bounds.left-9;
+  else if (tile.right>bounds.right-9) strip.scrollLeft+=tile.right-bounds.right+9;
+}
 function show(i) {
+  const keepFocus = thumbs.includes(document.activeElement);
   index = (i + works.length) % works.length;
   const work = works[index];
   gesture = null;
@@ -512,16 +645,19 @@ function show(i) {
   chapters.forEach((group,n)=>group.classList.toggle('current',n===chapterAt[index]));
   chapterPicker.selectedIndex=chapterAt[index];
   $('h2').textContent = work.name;
+  $('h2').title = work.scene || '';
   $('#character').textContent = [work.who,work.style].filter(Boolean).join(' · ');
   $('.counter strong').textContent = number(index);
-  $('#now').textContent = number(index) + '  ' + work.name;
+  $('#now span').textContent = number(index) + ' / ' + works.length + '　' + work.name;
   $('#dimensions').textContent = '';
   thumbs.forEach((button,n) => button.setAttribute('aria-current',String(n === index)));
+  if (keepFocus) thumbs[index].focus({preventScroll:true});
+  revealThumbnail();
   missing.hidden = true;
   save.removeAttribute('href');
   save.setAttribute('aria-disabled','true');
   zoom.disabled = true;
-  art.alt = work.name + ' · ' + work.who + ' · ' + work.style;
+  art.alt = work.name + ' · ' + (work.scene || work.who) + ' · ' + work.style;
   art.hidden = true;
   art.src = work.file;
   nextPreview();nextPreview();
@@ -548,18 +684,21 @@ save.onclick = e => {
   if (location.protocol !== 'file:' || e.altKey || !save.hasAttribute('href')) return;
   e.preventDefault();
   const work = works[index];
-  $('dialog img').src = work.file;
-  $('dialog img').alt = work.name;
+  $('#saveDialog img').src = work.file;
+  $('#saveDialog img').alt = work.name;
   original.href = work.file;
   original.download = original.textContent = work.file;
   saveDialog.showModal();
 };
-$('dialog button').onclick = () => saveDialog.close();
-saveDialog.onclick = e => {
-  const r = saveDialog.getBoundingClientRect();
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) saveDialog.close();
-};
-saveDialog.onclose = () => { $('dialog img').removeAttribute('src'); wake(); };
+for (const dialog of [saveDialog,finder]) {
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.onclick = e => {
+    if (e.target!==dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  };
+  dialog.onclose = () => { if (dialog===saveDialog) $('#saveDialog img').removeAttribute('src'); wake(); };
+}
 document.querySelectorAll('[data-step]').forEach(button => {
   button.onclick = () => show(index + Number(button.dataset.step));
 });
@@ -587,7 +726,7 @@ function setDetail(on, point) {
       (rect.height - art.naturalHeight)/2 + (point ? shift(point.clientY,rect.top+rect.height/2) : 0));
 }
 zoom.onclick = () => setDetail(!detail);
-window.addEventListener('resize', () => { if (detail) pan(x,y); });
+window.addEventListener('resize', () => { if (detail) pan(x,y); revealThumbnail(); });
 frame.onpointerdown = e => {
   if (!e.isPrimary || e.button !== 0 || e.target !== art) return;
   frame.setPointerCapture(e.pointerId);
@@ -619,6 +758,7 @@ function displayMode(active) {
   clearTimeout(timer);
   body.classList.remove('quiet');
   body.classList.toggle('immersive',active);
+  if (!active) revealThumbnail();
   setDetail(false);
   const label = active ? '退出全屏' : '全屏';
   full.title = label + '（F）';
@@ -639,8 +779,11 @@ document.addEventListener('pointermove',wake);
 document.addEventListener('pointerdown',wake);
 document.addEventListener('focusin',wake);
 document.addEventListener('keydown', e => {
-  if (saveDialog.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target===chapterPicker) return;
+  if (saveDialog.open || finder.open || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  // Keep the native list and type-ahead available while the picker has focus.
+  if (e.target===chapterPicker && !['ArrowLeft','ArrowRight','PageUp','PageDown','/'].includes(e.key)) return;
   switch (e.key.toLowerCase()) {
+    case '/': if (!e.repeat) openFinder(); break;
     case 'arrowleft': show(index - 1); break;
     case 'arrowright': show(index + 1); break;
     case 'home': show(0); break;
@@ -653,6 +796,7 @@ document.addEventListener('keydown', e => {
     case 'tab': wake(); return;
     default: return;
   }
+  wake();
   e.preventDefault();
 });
 show(0);

@@ -28,7 +28,7 @@
          [role="button"], button, [role="tooltip"], [data-composer-markdown], pre, math, .katex)) {
     :scope {
         --dragon-mark: color-mix(in srgb, var(--dragon-iris) calc(25% * var(--dragon-alpha)), transparent);
-        --dragon-wash: color-mix(in srgb, var(--dragon-iris) calc(10% * var(--dragon-alpha)), transparent);
+        --dragon-wash: color-mix(in srgb, var(--dragon-reflection) calc(10% * var(--dragon-alpha)), transparent);
         --dragon-gilt: color-mix(in srgb, var(--dragon-metal) calc(26% * var(--dragon-alpha)), transparent);
         --dragon-strong: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(26% * var(--dragon-alpha)));
     }
@@ -58,7 +58,7 @@
             width: 9px;
             height: 12px;
             clip-path: var(--dragon-symbol, polygon(50% 0, 62% 34%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 34%));
-            background: linear-gradient(152deg, var(--dragon-metal) 16%, var(--dragon-iris) 80%);
+            background: var(--dragon-small-ink, linear-gradient(152deg, var(--dragon-metal) 16%, var(--dragon-iris) 80%));
             opacity: var(--dragon-alpha);
         }
         @container (width < 510px) {
@@ -197,6 +197,21 @@
         background-size: 100% 1px, 3px 91%, 100% 100%, 100% 100%;
         background-repeat: no-repeat;
     }
+}
+
+/* The line of neutral controls after a final assistant response sits on
+   open artwork. Only lift the resting ink of a lone inherited-color icon.
+   Keep all native paths, fill, stroke, focus, selection and status styling. */
+[data-local-conversation-final-assistant="true"] > [data-markdown-text-style="assistant-message"]:not(
+    [inert] *,[aria-disabled=true] *,[data-markdown-text-tone],[data-state],[data-tone]
+) > div:last-child:not([data-code-block],[data-markdown-copy],[role],[data-state],[data-tone],[inert],[aria-disabled=true])
+    > button[aria-label]:enabled:not(
+        :hover,:active,:focus-within,[style],[inert],[data-state],[data-tone],[data-error],[aria-disabled=true],
+        [aria-pressed=true],[aria-selected=true],[aria-invalid=true],[aria-expanded=true],[aria-busy=true]
+    ) > svg[aria-hidden=true]:only-child:not(
+        [style],[color],[data-tone],[fill]:not([fill=none],[fill=currentColor]),[stroke]:not([stroke=currentColor])
+    ) {
+    color:color-mix(in srgb,var(--dragon-ink) 87%,var(--dragon-base));
 }
 
 /* Distinguish read-only activity metadata from embedded actions and diffs. */

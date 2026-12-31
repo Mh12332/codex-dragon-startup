@@ -32,7 +32,8 @@ static class SessionShutdownTests
         internal readonly List<string> applications = new List<string>();
         internal volatile bool disposed,blocked,cancelled;
         internal volatile int scans,paints,disabled;
-        internal int loops,windows=1;
+        internal int loops;
+        internal volatile int windows=1,foreground=1;
         internal string pause,slow,failed,error;
         internal Action beforeFirstPaint;
 
@@ -104,7 +105,11 @@ static class SessionShutdownTests
                     if (script.StartsWith("globalThis.__codexDragonWallpaper?.layout",StringComparison.Ordinal))
                     {
                         Block("layout",cancel);
-                        var metrics=new Row {{"ChatPainted",true},{"SidebarPainted",true}};
+                        var metrics=new Row {{"ChatPainted",true},{"SidebarPainted",true},
+                            {"DragonDay",session=="1"},{"MotionReason",session=="1"?"unavailable":"playing"},
+                            {"DragonVideos",session=="1"?0:1},{"DragonPlaying",session!="1"},
+                            {"DragonVisible",foreground!=-Int32.Parse(session)},{"DragonFocused",session==foreground.ToString()},
+                            {"DragonPaintMs",session=="1"?1.7:2.6}};
                         return new Row {{"result",new Row {{"value",metrics}}}};
                     }
                     if (!script.Contains("Object.assign(")) return Reject("unexpected renderer command");
@@ -122,6 +127,35 @@ static class SessionShutdownTests
     static Opt Active(int level=57)
     {
         return new Opt { Enabled=true, SidebarMode="shared", Strength=level };
+    }
+    static void FollowForeground(string root)
+    {
+        var pipe=new MockPipe { windows=2 };
+        var cache=Path.Combine(root,"chat-wallpaper-layout.json");
+        using(var session=new WallpaperSession(Path.Combine(root,"sample.png"),root,()=>pipe)){
+            session.Update(Active());
+            session.Launch();
+            Until(()=>session.Status=="聊天壁纸已连接"&&session.PageMode=="light","first window");
+            foreach(int focus in new[]{2,0,-2,2}){
+                var old=session.Performance;
+                pipe.foreground=focus;
+                pipe.PageChanged();
+                Until(()=>session.Performance!=old,"rescan on focus");
+                bool first=focus==-2;
+                string feedbackReason,feedbackMode,project;
+                var stats=session.Feedback(out feedbackReason,out feedbackMode,out project).Sample;
+                Check(feedbackReason==session.MotionReason&&feedbackMode==session.PageMode&&project==null,"selected page feedback matches counters");
+                Check(stats!=null&&stats.Pages==2&&stats.Visible==(first?1:2),"account for all connected windows");
+                Check(stats.PaintMs==(first?1.7:2.6)&&session.PageMode==(first?"light":"dark")&&
+                    session.MotionReason==(first?"unavailable":"playing"),"preview must follow foreground and avoid hidden windows, focus="+focus);
+                Check(pipe.paints==2,"no media reload on focus");
+            }
+            pipe.windows=0;pipe.PageChanged();
+            Until(()=>session.Performance.Sample==null&&session.Status!="聊天壁纸已连接","empty client");
+            Check(!File.Exists(cache)&&session.PageMode==null,"last window closed left stale layout");
+            pipe.windows=1;pipe.PageChanged();
+            Until(()=>session.Status=="聊天壁纸已连接"&&File.Exists(cache),"same geometry after reopening");
+        }
     }
     static void Scenario(string root,string phase,int windows=1)
     {
@@ -146,8 +180,16 @@ static class SessionShutdownTests
                 Until(()=>session.Status=="聊天壁纸已连接","initial mount: "+phase+" / "+session.Status);
             if (phase=="disable" || phase=="re-enable")
             {
+                Check(session.PageMode=="light"&&session.MotionReason=="unavailable","do not mix status from two pages");
+                var load=session.Performance;
+                Check(load.FirstMs>=0&&load.Sample!=null&&load.Sample.Pages==2&&load.Sample.Videos==1&&
+                    load.Sample.Playing==1&&load.Sample.Visible==2&&load.Sample.Focused==1&&load.Sample.PaintMs==1.7,"aggregate active pages, selected timing");
+                Check(!File.ReadAllText(Path.Combine(root,"chat-wallpaper-layout.json")).Contains("DragonPaintMs"),"no performance log in preview");
                 session.Update(new Opt {NativeLaunch=true,Enabled=false});
                 Until(()=>pipe.disabled==windows && session.Status=="聊天壁纸已关闭","disable both layers");
+                Check(session.PageMode==null&&session.MotionReason==null,"disable drops stale page status");
+                Check(session.Performance.Sample==null,"no stale counters in off state");
+                Check(!File.Exists(Path.Combine(root,"chat-wallpaper-layout.json")),"disable retires preview layout");
                 int count=pipe.scans,loops=Volatile.Read(ref pipe.loops);
                 pipe.PageChanged();
                 Until(()=>Volatile.Read(ref pipe.loops)>loops,"idle wake");
@@ -156,6 +198,9 @@ static class SessionShutdownTests
                 {
                     session.Update(Active());
                     Until(()=>pipe.paints==windows*2 && session.Status=="聊天壁纸已连接","re-enable");
+                    Check(session.PageMode=="light"&&session.MotionReason=="unavailable","re-enabled page status");
+                    Check(session.Performance.ApplyMs>=0&&session.Performance.Sample.Playing==1,"re-enabled timing");
+                    Check(File.Exists(Path.Combine(root,"chat-wallpaper-layout.json")),"re-enabled preview layout");
                 }
             }
             if (phase=="delta")
@@ -183,7 +228,12 @@ static class SessionShutdownTests
         Console.WriteLine("PASS shutdown {0}: {1} ms, cleared {2} page(s)",phase,elapsed.ElapsedMilliseconds,pipe.clear.Count);
     }
 
-    static void Main()
+    static int Main()
+    {
+        try { Run();return 0; }
+        catch(Exception e){Console.Error.WriteLine(e);return 1;}
+    }
+    static void Run()
     {
         var request = "{\"label\":\"星轨 🌙\",\"data\":\"" + new string('x',1024*1024) + "\"}";
         var packet = WallpaperPipe.Packet(request);
@@ -205,6 +255,7 @@ static class SessionShutdownTests
                 Scenario(root,phase);
             foreach (string phase in new[]{"slow cleanup","closed window","disable","re-enable"})
                 Scenario(root,phase,2);
+            FollowForeground(root);
         }
         finally
         {

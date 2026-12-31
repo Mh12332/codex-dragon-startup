@@ -42,6 +42,20 @@ static class ThemeLibraryTests
         using (var input = typeof(ThemeLibraryTests).Assembly.GetManifestResourceStream("dragon.orbit.png"))
         using (var output = File.Create(eye)) input.CopyTo(output);
         var store = new ChatWallpaper(root,eye);
+        // Keep the source valid while making the former temporary filename
+        // exceed MAX_PATH in both the main and sidebar caches.
+        string longName=Path.Combine(root,new String('图',Math.Min(119,244-root.Length))+".png");
+        File.Copy(eye,longName);
+        var longStore=new ChatWallpaper(Path.Combine(root,"long"),eye);
+        var custom=longStore.Read(new DragonContext.Preferences());
+        custom.Image=longName;custom.Enabled=true;
+        custom.Sidebar.Image=longName;custom.SidebarMode="independent";custom.Sidebar.Enabled=true;
+        longStore.Save(custom);
+        Check(Path.GetFileName(custom.Image).Length<=64 && ThemeFile.SameAsset(longName,custom.Image),"bounded cache path");
+        Check(longStore.Read(new DragonContext.Preferences()).Sidebar.Image==custom.Image &&
+            longStore.CacheImage(eye,true)==custom.Image && File.Exists(longName),"long name persists, immutable source, one verified cache");
+        Check(Directory.GetFiles(Path.Combine(root,"long","wallpapers"),"*.tmp",SearchOption.AllDirectories).Length==0,
+            "no pending cache files");
         var library = store.Library;
         Check(library == store.Library && library.List().Length == 0 && !Directory.Exists(directory),
             "empty listing must not write");
@@ -56,6 +70,16 @@ static class ThemeLibraryTests
         ThemeFile.Write(imported,original);
         string source = File.ReadAllText(imported);
         var draft = ThemeFile.Read(imported,store);
+        string longExport=Path.Combine(root,new string('名',235-root.Length)+".dragon");
+        ThemeFile.Write(longExport,original);
+        ThemeFile.Write(longExport,original);
+        Check(ThemeFile.Read(longExport,store).Strength==43 && !Directory.EnumerateFiles(root,"*.tmp").Any(),
+            "near-limit theme path supports new and replacement exports");
+        byte[] png=File.ReadAllBytes(eye);
+        string damagedArchive=Path.Combine(root,"incomplete.dragon");
+        File.WriteAllText(damagedArchive,source.Replace(Convert.ToBase64String(png),Convert.ToBase64String(png,0,png.Length-12)));
+        Refuse(()=>ThemeFile.Prepare(damagedArchive),"PNG header and dimensions are insufficient without a complete image");
+        Check(library.List().Length==0 && File.ReadAllText(settings)==prior,"truncated image never enters shelf or settings");
         var first = Task.Run(()=>library.Save("  星轨 · Day  ",draft)).Result;
         Check(first.Name=="星轨 · Day" && first.SavedUtc.Kind==DateTimeKind.Utc,"canonical name and date");
         Check(library.List().Single().Id==first.Id,"new entry");
@@ -128,9 +152,22 @@ static class ThemeLibraryTests
         other.Save("私有",hidden);
         Refuse(()=>other.Delete(implicitEye),"entries cannot cross storage roots");
         Check(library.Load(implicitEye).Enabled && other.List().Length==1,"both roots preserved");
+        var moved=library.Rename(implicitEye,"重命名的替换主题");
+        Refuse(()=>library.Delete(side,implicitEye),"refuse stale replacement");
+        Check(library.List().Any(x=>x.Id==side.Id),"stale replacement preserves original");
+        Refuse(()=>library.Delete(moved,moved),"refuse self-replacement");
+        string bad=Path.Combine(root,"unreadable");
+        Directory.CreateDirectory(bad);File.WriteAllText(Path.Combine(bad,"themes"),"not a directory");
+        Refuse(()=>new ChatWallpaper(bad,eye).Library.List(),"unavailable shelf is not empty");
         string movie=Path.GetFullPath("client-theme/assets/Astra.mp4");
         if (File.Exists(movie))
         {
+            byte[] poster=ThemeFile.MovieCover(File.ReadAllBytes(movie));
+            string jpeg=Path.Combine(root,"cover.jpg");
+            File.WriteAllBytes(jpeg,poster);
+            ThemeFile.Validate(jpeg);
+            File.WriteAllBytes(jpeg,poster.Take(poster.Length-2).ToArray());
+            Refuse(()=>ThemeFile.Validate(jpeg),"truncated JPEG without EOI");
             var film = new Opt{IntroMode="full",AudioMode="all",Enabled=true,Image=movie};
             var motion = Task.Run(()=>library.Save("星轨",film)).Result;
             Cover(library,motion);

@@ -15,7 +15,7 @@ sealed partial class DragonStudio
 {
     ThemeAutomation plan;
     string planStart, planView="schedule", projectSelection;
-    bool AutomationDirty;
+    bool AutomationDirty,selectiveRepair;
     readonly Random shuffle=new Random();
     readonly List<string> visits=new List<string>();
 
@@ -30,7 +30,7 @@ sealed partial class DragonStudio
     }
     void ResetAutomation(){
         visits.Clear();
-        plan=null;planStart=null;AutomationDirty=false;projectSelection=null;
+        plan=null;planStart=null;AutomationDirty=false;selectiveRepair=false;projectSelection=null;
     }
     void PlanChanged(){
         comparing=false;
@@ -51,19 +51,23 @@ sealed partial class DragonStudio
         }
         foreach(var key in visits.AsEnumerable().Reverse())ThemeAutomation.Visit(next.Recent,key);
         if(ThemeChanged||ChangedReference)ThemeAutomation.Visit(next.Recent,ChoiceKey());
-        if(libraryError==null){
-            next.Recent.RemoveAll(k=>ThemeAutomation.UserKey(k)&&SavedItem(k)==null);
-            next.Stars.RemoveAll(k=>ThemeAutomation.UserKey(k)&&SavedItem(k)==null);
+        // A single-item health repair must never sweep up unrelated links.
+        if(!selectiveRepair&&libraryError==null&&!showcase&&next.Missing(entries).Length!=0){
+            // The shelf snapshot can be older than a rename in another
+            // instance. Never remove links using only a stale UI list.
+            try { next.RepairMissing(store.Library.StableList()); }
+            catch(IOException){} // Keep all links until the shelf recovers.
+            catch(UnauthorizedAccessException){}
         }
         o.LocalPlan=next.Pack();
         store.Save(o);
     }
     static int CoverIndexFor(Opt look){
         if(!look.Enabled||look.NativeLaunch||look.Strength<=0)return -1;
-        if(look.Image==null)return Array.IndexOf(galleryKeys,"eye");
-        for(int i=0;i<galleryKeys.Length;i++)
-            if(ThemeFile.SameAsset(look.Image,GalleryAsset(thumbnailIndex[i])))return i;
-        return -1;
+        // 轻雾阅读 and 紫瞳余像 share the same artwork, even after import.
+        string key=ThemeTones.Identify(look.Image);
+        if(key=="eye")key=ThemeTones.Resolve(look).Key;
+        return key==null?-1:Array.IndexOf(galleryKeys,key);
     }
     string ChoiceKey(){
         if(CurrentLibraryId!=null)return "#"+CurrentLibraryId;
@@ -131,7 +135,7 @@ sealed partial class DragonStudio
         if(key==null)return;
         var basis=o.Copy();basis.NativeLaunch=false;
         Action<Opt> show=value=>{
-            preview.StopMovie();preview.Value=value;preview.InvalidateVisual();
+            preview.StopMovie();preview.Value=ReadingPreview(DayNight.Resolve(value,PreviewDark,key));preview.InvalidateVisual();
             UpdateSceneCaption();
             if(previewCaption!=null)previewCaption.Text="试览 · "+ThemeLabel(key);
             LibraryStatus("正在试览「"+ThemeLabel(key)+"」，手动外观保持不变。");
@@ -158,6 +162,25 @@ sealed partial class DragonStudio
         Build(0);
     }
 
+    int MissingAssociations(){
+        var live=new HashSet<string>(entries.Select(t=>"#"+t.Id));
+        return Plan.Missing(entries).Concat(DayNight.LibraryKeys(o.LocalProfiles).Where(k=>!live.Contains(k))).Distinct().Count();
+    }
+    string ClockPreviewKey(bool day){
+        string key=day?Plan.DayKey:Plan.NightKey;
+        return libraryError==null&&ThemeLabel(key)==null ? (day?"coast":"radio") : key;
+    }
+    void ClearMissingAssociations(){
+        if(showcase||libraryBusy||Plan.Broken||libraryError!=null)return;
+        var shelf=store.Library.StableList();
+        var live=new HashSet<string>(shelf.Select(t=>"#"+t.Id));
+        string profiles=DayNight.CleanMissing(o.LocalProfiles,live);
+        bool changed=Plan.RepairMissing(shelf)>0||profiles!=o.LocalProfiles;
+        o.LocalProfiles=profiles;
+        visits.RemoveAll(k=>ThemeAutomation.UserKey(k)&&!live.Contains(k));
+        PlanChanged();Build(9);
+        LibraryStatus(changed?"已清理失效关联，保存后生效。历史和手动外观已保留。":"主题库已刷新，未发现失效关联。");
+    }
     void AutomationSettings(){
         ReadLibrary();
         if(Plan.Broken){
@@ -182,6 +205,13 @@ sealed partial class DragonStudio
         }
         settings.Children.Add(tabs);
         if(libraryError!=null)Note(libraryError);
+        else if(!showcase){
+            int missing=MissingAssociations();
+            if(missing>0){
+                PlanNotice("\uE946",missing+" 套主题已不在库中","清理会移除这些副本的独立昼夜方案、收藏、最近和工作区关联，受影响的日夜时段将回到默认主题。也可先换绑工作区。");
+                Row(Btn("清理失效关联",ClearMissingAssociations));
+            }
+        }
         if(planView=="stars"||planView=="recent"){PlanShelf();return;}
         if(planView=="project"){PlanProjects();return;}
         if(o.NativeLaunch)Note("使用官方入口时暂停所有计划，切回龙娘启动后恢复。");
@@ -189,8 +219,8 @@ sealed partial class DragonStudio
         if(Plan.Mode=="clock"){
             TimeRibbon();
             TimeBand(true);TimeBand(false);
-            var a=Btn("试览日间",()=>Audition(Plan.DayKey));
-            var b=Btn("试览夜间",()=>Audition(Plan.NightKey));
+            var a=Btn("试览日间",()=>Audition(ClockPreviewKey(true)));
+            var b=Btn("试览夜间",()=>Audition(ClockPreviewKey(false)));
             var c=Btn("复原预览",()=>Audition(null));
             foreach(var button in new[]{a,b,c})button.Padding=new Thickness(7,7,7,7);
             Row(a,b,c);
@@ -210,7 +240,10 @@ sealed partial class DragonStudio
             }
             Row(CommandButton("\uE734","我的收藏  "+Plan.Stars.Count,OpenFavorites),CommandButton("\uE8B1","随机预览",RandomTheme));
         }
-        if(Plan.Pinned!=null)Note("已有固定工作区，优先使用它的主题。");
+        if(Plan.Pinned!=null){
+            if(ThemeLabel(Plan.Match(Plan.Pinned))!=null)Note("已有固定工作区，优先使用它的主题。");
+            else if(libraryError==null)Note("固定工作区的主题已移除，托盘会跳过此关联。");
+        }
         if(showcase)Note("体验模式仅供预览，不会写入设置或启动定时切换。");
         else Note("保存后由托盘执行。可在「最近」恢复旧外观。");
     }
@@ -418,11 +451,15 @@ sealed partial class DragonStudio
         foreach(var h in Plan.History){
             var line=new DockPanel{Margin=new Thickness(0,2,2,6)};
             var restore=Btn("载入",()=>RestoreSnapshot(h));
-            AutomationProperties.SetName(restore,"载入历史 "+h.When+" "+h.Name);
+            // Older releases labelled both null-art presets as 紫瞳余像.
+            string caption=h.Name;
+            if(caption=="紫瞳余像" && h.Look.LibraryId==null && CoverIndexFor(h.Look)==Array.IndexOf(galleryKeys,"soft"))
+                caption="轻雾阅读";
+            AutomationProperties.SetName(restore,"载入历史 "+h.When+" "+caption);
             Add(line,restore,Dock.Right);
             var name=new StackPanel();
-            var title=Text(h.Name,13);title.TextWrapping=TextWrapping.NoWrap;title.TextTrimming=TextTrimming.CharacterEllipsis;
-            title.ToolTip=h.Name;title.Margin=new Thickness(0,3,0,0);
+            var title=Text(caption,13);title.TextWrapping=TextWrapping.NoWrap;title.TextTrimming=TextTrimming.CharacterEllipsis;
+            title.ToolTip=caption;title.Margin=new Thickness(0,3,0,0);
             name.Children.Add(title);name.Children.Add(Text(h.When,11,true));
             line.Children.Add(name);settings.Children.Add(line);
         }
@@ -431,9 +468,7 @@ sealed partial class DragonStudio
     }
     void RestoreSnapshot(ThemeAutomation.Snapshot snapshot){
         var restored=snapshot.Look.Copy();
-        foreach(string path in new[]{restored.Image,restored.Sidebar.Image})
-            if(!String.IsNullOrEmpty(path))ThemeFile.Validate(path);
-        if(restored.LibraryId!=null&&SavedItem("#"+restored.LibraryId)==null)restored.LibraryId=null;
+        ValidateRestoredLook(restored);
         restored.LocalPlan=initial.LocalPlan;
         o=WithLocalTaskOptions(restored);RememberSelection(o);
         comparing=false;expanded=false;

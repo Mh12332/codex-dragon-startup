@@ -22,6 +22,21 @@ static class TitleBoundsTests
         bool blocked;
         var clear = ChromeDecoration.TitleGap(frame, menu, caption, none, 144, out blocked);
         Check(!blocked && clear == new Bounds(512, 2, 1819, 50), "150% full workspace");
+        // A scrolled card can have a desktop-space rectangle extending above
+        // its own viewport. Counting it as a title action leaves only 801 px.
+        var strip=Bounds.FromLTRB(menu.Right,caption.Top,caption.Left,caption.Bottom);
+        var hiddenCard=new Bounds(515,9,991,120);
+        var chatViewport=new Bounds(475,54,2085,1314);
+        var stale=ChromeDecoration.TitleGap(frame,menu,caption,new[]{hiddenCard},144,out blocked);
+        Check(blocked && stale==new Bounds(1530,2,801,50),"reproduce 2560 px title pinned to right");
+        var clipped=ChromeDecoration.TitleClip(hiddenCard,chatViewport,strip);
+        Check(ChromeDecoration.TitleGap(frame,menu,caption,new[]{clipped},144,out blocked)==clear &&
+            !blocked,"clipped chat cannot split primary title");
+        var realButton=new Bounds(1940,6,160,42);
+        Check(ChromeDecoration.TitleClip(realButton,frame,strip)==realButton,"protect native controls");
+        var small=new Bounds(610,190,1180,800);
+        var smallLight=ChromeDecoration.FitTitle(clear,frame,144,small,144,false);
+        Check(ChromeDecoration.FitTitle(smallLight,small,144,frame,144,false)==clear,"restore to maximized at 150%");
         var others = new[] { menu, new Bounds(9, 6, 42, 42), new Bounds(484, 54, 2058, 69),
             new Bounds(496, 67, 1131, 43), new Bounds(2355, 0, 68, 54) };
         Check(ChromeDecoration.TitleGap(frame, menu, caption, others, 144, out blocked) == clear &&

@@ -12,8 +12,8 @@ static class StudioChart
         int index=Array.IndexOf(CrownArt.Hues,CrownArt.Hue(hue))+(day?CrownArt.Hues.Length:0);
         if(charts[index]!=null)return charts[index];
         var palette=CrownArt.Palette(hue);
-        var ink=new SolidColorBrush(day?palette.Shadow:palette.Body);
-        var light=new SolidColorBrush(day?palette.Brass:palette.Gold);
+        var ink=new SolidColorBrush(palette.Accent(day));
+        var light=new SolidColorBrush(palette.Foil(day));
         var white=new SolidColorBrush(day?palette.Ink:palette.Pearl);
         var line=new Pen(ink,1);
         var fine=new Pen(light,1);

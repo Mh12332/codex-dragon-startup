@@ -13,6 +13,21 @@ using Opt=ChatWallpaper.Options;
 
 sealed partial class DragonStudio
 {
+    internal void ExerciseSoft(Action<bool,string> check)
+    {
+        check(ChoiceKey()=="soft","soft preset selected");
+        o.Light=54;
+        check(galleryKeys[CoverIndex(-1)]=="soft","adjusted soft hero");
+        var eye=o.Copy();ApplyPreset(eye,"eye","off");eye.Light=53;
+        check(galleryKeys[CoverIndexFor(eye)]=="eye","adjusted purple eye hero");
+        var custom=o.Copy();custom.Image=@"C:\not-present\example-test.png";
+        check(CoverIndexFor(custom)==-1,"unrelated custom wallpaper is not a preset");
+        SaveAutomation();
+        var entry=ThemeAutomation.Unpack(o.LocalPlan).History.Single();
+        check(entry.Name=="轻雾阅读","adjusted soft history caption");
+        RestoreSnapshot(entry);
+        check(SelectedTheme()=="soft"&&o.Light==35,"soft history restores look and original light");
+    }
     internal void ExercisePlan(Action<bool,string> check,Action<Window,string> render)
     {
         check(!Dirty&&CanFavorite&&!IsFavorite,"home preset");
@@ -34,6 +49,11 @@ sealed partial class DragonStudio
         check(settings.Children.OfType<ComboBox>().Count()==2,"two clock themes");
         Audition(Plan.DayKey);
         check(preview.Value.Motif=="voyage"&&o.Motif=="radio","day audition preserves manual look");
+        var actual=o.Copy();actual.CropX=58;actual.Reading=45;
+        o.LocalProfiles=DayNight.Write(null,Plan.DayKey,actual,actual);o.LongRead=true;
+        Audition(Plan.DayKey);
+        check(preview.Value.CropX==58&&preview.Value.Reading>=90&&o.Motif=="radio","schedule preview applies local profile and long read");
+        o.LocalProfiles=null;o.LongRead=false;
         Audition(null);
         check(ReferenceEquals(preview.Value,o),"audition reset");
         ShowPlan("project");render(this,"projects");
@@ -184,6 +204,51 @@ static class AutomationTests
             Check(pipe.firstWrites==2&&pipe.second.Contains("\"motif\":\"voyage\""),"retry isolated to failed page");
         }
     }
+    static void DeleteRules(string folder)
+    {
+        var archive=new ChatWallpaper(folder,DragonContext.StillPath);
+        var look=archive.Read(new DragonContext.Preferences());
+        DragonStudio.ApplyPreset(look,"soft","off");
+        archive.Save(look);
+        var window=new DragonStudio(archive,look,()=>"测试",(h,v)=>{},new ClientColors(Path.Combine(folder,"offline.toml")));
+        window.ExerciseSoft(Check);window.Close();
+        var entry=archive.Library.Save("待清理",look);
+        string gone="#"+entry.Id;
+        var plan=new ThemeAutomation{Mode="daily",OnlyFavorites=true,DayKey=gone,NightKey=gone,Pinned=@"D:\Example"};
+        plan.Bind(plan.Pinned,gone);plan.Bind(@"D:\Stable","mint");
+        plan.Stars.Add(gone);plan.Stars.Add("lunasol");plan.Recent.Add(gone);
+        look.LocalProfiles="{}";look.LibraryId=entry.Id;
+        plan.Push(look,"原主题",DateTime.Now);
+        string previous=plan.Pack();
+        Check(plan.History.Single().Look.LocalProfiles==null&&look.LocalProfiles=="{}","history excludes resident day/night map");
+        Check(plan.Missing(archive.Library.List()).Length==0,"existing item still linked");
+        var swap=ThemeAutomation.Unpack(previous);
+        Check(swap.Retire(gone,"lunasol") && swap.DayKey=="lunasol"&&swap.NightKey=="lunasol"&&
+            swap.Pinned!=null&&swap.Match(swap.Pinned)=="lunasol"&&swap.Stars.Single()=="lunasol"&&swap.Recent.Count==0,
+            "retarget pinned project, clock and favorites without duplicating");
+        archive.Library.Delete(entry);
+        try{ThemeAutomation.Overlay(look,gone,archive.Library);Check(false,"removed overlay should throw");}
+        catch(ThemeAutomation.RemovedTheme removed){
+            var runtime=ThemeAutomation.Unpack(previous);
+            runtime.Stars.Add("#"+Guid.NewGuid().ToString("N"));
+            Check(runtime.RepairMissing(removed.Available)==2&&runtime.Resolve(DateTime.Now,0,null)=="lunasol",
+                "one successful inventory retires every missing candidate");
+        }
+        var active=ThemeAutomation.Unpack(previous);
+        active.CheckProjects(archive.Library);
+        Check(active.Pinned==null&&active.Projects.Count==1&&active.Match(@"D:\Stable")=="mint","stale pin cannot block other projects");
+        Check(active.Resolve(DateTime.Now,0,null)=="lunasol"&&active.DayKey=="coast"&&active.NightKey=="radio",
+            "stale rule yields to valid rotation");
+        Check(plan.Pack()==previous&&active.History.Single().Look.LibraryId==entry.Id,"runtime skip leaves original and history intact");
+        Check(plan.RepairMissing(archive.Library.List())==1&&!plan.References(gone)&&plan.RepairMissing(archive.Library.List())==0,
+            "durable cleanup is idempotent");
+        var blocked=Path.Combine(folder,"blocked");
+        Directory.CreateDirectory(blocked);
+        File.WriteAllText(Path.Combine(blocked,"themes"),"unreadable");
+        var pending=ThemeAutomation.Unpack(previous);
+        pending.CheckProjects(new ChatWallpaper(blocked,DragonContext.StillPath).Library);
+        Check(pending.Pinned!=null&&pending.Match(pending.Pinned)==gone,"unavailable library does not retire a rule");
+    }
     static void Integration(string folder)
     {
         var eye=DragonContext.StillPath;
@@ -249,7 +314,7 @@ static class AutomationTests
         string folder=Path.Combine(output,Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try{
-            Schedule();Integration(folder);
+            Schedule();DeleteRules(Path.Combine(folder,"retire"));Integration(folder);
             Console.WriteLine("PASS "+n+" automation checks: calendar, favorites, workspace isolation, overlay, history, WPF.");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

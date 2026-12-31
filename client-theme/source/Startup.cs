@@ -7,7 +7,7 @@ internal static class Startup
 {
     internal static StartupAction Parse(string[] args)
     {
-        if (args.Contains("--settings") || args.Contains("--titlebar") || args.Contains("--workspace")) return StartupAction.Settings;
+        if (args.Contains("--settings") || args.Contains("--titlebar") || args.Contains("--workspace") || args.Contains("--optimize")) return StartupAction.Settings;
         if (args.Contains("--toggle")) return StartupAction.Toggle;
         if (args.Contains("--tray")) return StartupAction.Tray;
         return args.Length == 0 || args.Contains("--launch") ? StartupAction.Launch : StartupAction.Tray;
@@ -42,7 +42,7 @@ internal sealed class IntroSchedule
 {
     readonly DateTime baseline;
     DateTime latest;
-    long requestAt = -10000, deadline, stableSince, restoreUntil, lastFull = -1;
+    long requestAt = -10000, deadline, stableSince, restoreUntil;
     IntPtr candidate;
     bool retry;
     public bool Pending { get; private set; }
@@ -81,10 +81,9 @@ internal sealed class IntroSchedule
         return true;
     }
 
-    public void Completed(long now, string mode)
+    public void Completed()
     {
         retry = false;
-        if (mode == "full") lastFull = now;
     }
 
     public void OwnerReplaced(long now)
@@ -116,15 +115,13 @@ internal sealed class IntroSchedule
                 if (!Pending && !playing && fresh) Arm(now, "客户端启动", 45000);
             }
         }
-        if (settings.IntroMode == "off") Cancel();
+        if (settings.IntroMode != "full") Cancel();
         if (!Pending) return null;
         if (now >= deadline) { Cancel(); Expired = true; return null; }
         if (minimized || !visible || !foreground || playing) { candidate = IntPtr.Zero; return null; }
         if (candidate != window) { candidate = window; stableSince = now; return null; }
         if (now - stableSince < 150) return null;
         Pending = false;
-        if (settings.IntroMode == "full" && settings.ShortenRepeats && lastFull >= 0 &&
-            now - lastFull < settings.RepeatMinutes * 60000L) return "short";
-        return settings.IntroMode;
+        return "full";
     }
 }

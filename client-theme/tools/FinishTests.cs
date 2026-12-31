@@ -32,21 +32,22 @@ static class FinishTests {
         var store=new ChatWallpaper(folder,DragonContext.StillPath);
         store.Read(prefs);
         foreach(var mode in new[]{"full","short","still","off"}){
+            string expected=mode=="full"?"full":"off";
             var look=new Opt{IntroMode=mode,AudioMode="mute",AppearanceVersion=2};
             DragonStudio.ApplyPreset(look,"native",mode);
             DragonStudio.ApplyPreset(look,"native","off");
-            Check(look.IntroMode=="off"&&look.IntroBeforeNative==mode,"native suspension "+mode);
+            Check(look.IntroMode=="off"&&look.IntroBeforeNative==expected,"native suspension "+mode);
             store.Save(look);
             store=new ChatWallpaper(folder,DragonContext.StillPath);
             var reopened=store.Read(prefs);
-            Check(reopened.IntroBeforeNative==mode,"native persistence "+mode);
+            Check(reopened.IntroBeforeNative==expected,"native persistence "+mode);
             DragonStudio.ApplyPreset(reopened,"pudding",reopened.IntroMode);
-            Check(!reopened.NativeLaunch&&reopened.IntroMode==mode&&reopened.IntroBeforeNative==null,"native resume "+mode);
+            Check(!reopened.NativeLaunch&&reopened.IntroMode==expected&&reopened.IntroBeforeNative==null,"native resume "+mode);
             var previous=new ThemeAutomation();
             previous.Push(reopened,"preview",DateTime.Now);
             var legacy=look.Copy();legacy.IntroBeforeNative=null;legacy.LocalPlan=previous.Pack();
             DragonStudio.ApplyPreset(legacy,"pudding","off");
-            Check(legacy.IntroMode==mode,"4.0.0 native history "+mode);
+            Check(legacy.IntroMode==expected,"4.0.0 native history "+mode);
         }
         var manual=new Opt{IntroMode="off",AudioMode="mute",AppearanceVersion=2};
         DragonStudio.ApplyPreset(manual,"pudding","full");
@@ -73,22 +74,33 @@ static class FinishTests {
             var store=new ChatWallpaper(root,DragonContext.StillPath);
             store.Read(new DragonContext.Preferences());
             var o=new Opt{IntroMode="short",AudioMode="mute",AppearanceVersion=2};
-            for(int i=0;i<Keys.Length;i++){
-                DragonStudio.ApplyPreset(o,Keys[i],"short");
-                Check(o.PortraitFrame&&o.Image.EndsWith("astra-"+Keys[i]+".png")&&o.StyleMessages,Keys[i]);
+            // Exercise saved and imported copies of the new artwork without
+            // adding archives to the historical 4.0 output directory.
+            var additions=DragonStudio.AutomaticKeys.Skip(35).ToArray();
+            var portraits=new[]{"relay","seal","echo","volt","bell","sumi","pop","wick"};
+            Check(additions.Length==16,"new static artwork");
+            foreach(var key in additions.Concat(Keys)){
+                int i=Array.IndexOf(Keys,key);
+                string title=i<0?DragonStudio.BuiltInName(key):Titles[i];
+                DragonStudio.ApplyPreset(o,key,"short");
+                Check(o.PortraitFrame==(i>=0||portraits.Contains(key))&&!o.DuoFrame&&
+                    o.Image.EndsWith("astra-"+key+".png")&&o.StyleMessages,key);
                 var tone=DragonFinish.Extract(o.Image);Check(CrownArt.Hues.Contains(tone),"sampling");
                 o.LocalPlan="private-workspace-name";
-                string path=Path.Combine(output,Titles[i]+".dragon");
+                string path=Path.Combine(i<0?root:output,title+".dragon");
                 ThemeFile.Write(path,o);
                 var contents=File.ReadAllText(path);
                 Check(!contents.Contains("private-workspace-name")&&!contents.Contains(@":\\"),"local metadata leak");
                 var copy=ThemeFile.Read(path,store);
                 Check(copy.LocalPlan==null&&ThemeFile.SameAsset(copy.Image,o.Image),"portable contents");
-                copy.Image=o.Image;Check(o.SameAs(copy),"preset export");
-                var item=store.Library.Save(Titles[i],copy);
-                var loaded=store.Library.Load(item);loaded.Image=copy.Image;
-                Check(copy.SameAs(loaded),"restore saved");
-                store.Library.Delete(item);Check(File.Exists(path)&&!store.Library.List().Any(),"delete");
+                Check(ThemeTones.Identify(copy.Image)==key,"imported artwork identity "+key);
+                copy.Image=o.Image;Check(o.SameAs(copy),"preset export "+key);
+                var item=store.Library.Save(title,copy);
+                var loaded=store.Library.Load(item);
+                Check(ThemeTones.Resolve(loaded).Key==key,"saved palette "+key);
+                loaded.Image=copy.Image;
+                Check(copy.SameAs(loaded),"restore saved "+key);
+                store.Library.Delete(item);Check(File.Exists(path)&&File.Exists(o.Image)&&!store.Library.List().Any(),"delete "+key);
             }
             o.NavigationMotif="koi";o.MessageMotif="radio";o.HeaderMotif="sakura";o.ComposerMotif="soda";
             o.Energy="save";o.Companion="static";o.PixelTrim=true;o.ThemeIntro=true;
@@ -131,7 +143,7 @@ static class FinishTests {
             View(win,Path.Combine(checks,"mix-compact40.png"),910,610);
             win.Build(9);View(win,Path.Combine(checks,"clock40.png"),1250,790);
             win.Close();
-            Console.WriteLine("PASS 10 stories, archive safety, local library, color sampling, overrides, energy and WPF scene");
+            Console.WriteLine("PASS 10 stories and 16 portrait/landscape themes, archive safety, local library, color sampling, overrides, energy and WPF scene");
         }finally{Directory.Delete(root,true);}
     }
 }

@@ -37,6 +37,14 @@ sealed partial class DragonContext
     int launchNumber=Guid.NewGuid().GetHashCode() & Int32.MaxValue;
     DateTime lastClient;
     internal Opt ManualAppearance {get{return manualLook??appearance;}}
+    // A confirmed deletion persists even when unrelated changes in the
+    // editor are discarded. Re-evaluate the original plan without saving it.
+    void RefreshAfterDeletion()
+    {
+        var baseline=ManualAppearance;
+        ResetAutomationClock();
+        Apply(baseline);
+    }
     bool AutomationNeedsSession {
         get {
             return loadingLook!=null && !ManualAppearance.NativeLaunch &&
@@ -101,6 +109,13 @@ sealed partial class DragonContext
                 if(!loadingLook.IsCompleted){checkDue=clock.ElapsedMilliseconds+150;return false;}
                 next=loadingLook.GetAwaiter().GetResult();
             }else next=ThemeAutomation.Overlay(manualLook,key,null);
+        }catch(ThemeAutomation.RemovedTheme missing){
+            // A single inventory also handles a whole collection removed
+            // between launches. Don't retry every vanished item in turn.
+            timetable.RepairMissing(missing.Available);
+            ++loadTicket;loadingLook=null;loadingKey=null;ThemeAutomation.PendingMedia=null;
+            checkDue=0;
+            return false;
         }catch(Exception){
             loadedOk=false;
             next=manualLook;
@@ -111,7 +126,7 @@ sealed partial class DragonContext
         ThemeAutomation.PendingMedia=null;
         loadingLook=null;loadingKey=null;
         scheduledLook.Record(key,loadedOk,clock.ElapsedMilliseconds);
-        if(next.SameAs(appearance))return false;
+        if(next.OverlayKey==appearance.OverlayKey&&next.SameAs(appearance))return false;
         Apply(next); // re-enters Tick once; checkDue prevents another evaluation
         return true;
     }

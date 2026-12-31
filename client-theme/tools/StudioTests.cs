@@ -122,6 +122,35 @@ class StudioTests {
             }
         }
         Console.WriteLine("PASS ten stories, compact navigation, favorites, independent gallery");
+        foreach(var series in new[]{"龙语来信","无界艺境"}){
+            bool portrait=series=="龙语来信";
+            var keys=portrait?new[]{"bell","sumi","pop","wick","relay","seal","echo","volt"}:
+                new[]{"prism","folio","orrery","rosette","arcade","karst","loom","orbit"};
+            var prior=view().Value.Copy();
+            choose(series);
+            if(!view().Value.SameAs(prior))throw new Exception("Browsing changed draft "+series);
+            for(int i=0;i<keys.Length;i++){
+                string key=keys[i];
+                string title=DragonStudio.BuiltInName(key);
+                if(i==4){
+                    if(button(title)!=null)throw new Exception("Previous release shown on first page "+series);
+                    var selected=view().Value.Copy();
+                    press("下一页");
+                    if(button(DragonStudio.BuiltInName(keys[0]))!=null||!view().Value.SameAs(selected))
+                        throw new Exception("Incorrect second page or changed draft "+series);
+                }
+                press(title);
+                var item=view().Value;
+                if(item.PortraitFrame!=portrait||item.DuoFrame||!item.StyleMessages||!item.StyleComposer||!item.StyleNavigation||
+                    Path.GetFileName(item.Image)!="astra-"+key+".png"||!File.Exists(item.Image)||
+                    AutomationProperties.GetHelpText(button(title))!="当前主题"||
+                    !StudioMotifs.Keys.Contains(item.Motif)||!CrownArt.Hues.Contains(item.CrownHue))
+                    throw new Exception("New art preset "+key);
+                render(1165,712,key);
+                if(i%4==0)render(858,512,key+"-compact");
+            }
+        }
+        Console.WriteLine("PASS current and previous portrait and landscape pages");
         choose("漫游手记");
         string[] journeys={"coast","radio","mint","shuttle","press","kite"}, trips={"海风编译","深夜电台","薄荷缓存","月面漫游","油墨工坊","风筝信号"};
         for(int i=0;i<trips.Length;i++){
@@ -220,11 +249,11 @@ class StudioTests {
         }
         render(858,512,"special-compact");
         choose("精选主题");
-        foreach(string theme in new[]{"静夜观星","月下邀约","龙娘原画","轻雾阅读","紫瞳余像","Astra · 星轨"}){
-            if(theme=="轻雾阅读")press("下一页");
+        foreach(string theme in new[]{"静夜观星","月下邀约","日月背靠背","龙娘原画","轻雾阅读","紫瞳余像","Astra · 星轨"}){
+            if(theme=="龙娘原画")press("下一页");
             if(theme=="Astra · 星轨")press("上一页");
             press(theme);
-            if(theme=="月下邀约"||theme=="龙娘原画")render(1165,712,theme);
+            if(theme=="月下邀约"||theme=="龙娘原画"||theme=="日月背靠背")render(1165,712,theme);
             if(AutomationProperties.GetHelpText(button(theme))!="当前主题" ||
                Find<Button>(root()).Count(b=>AutomationProperties.GetHelpText(b)=="当前主题")!=1)
                 throw new Exception("Theme selection "+theme);
@@ -251,7 +280,7 @@ class StudioTests {
         press("顶栏设计");
         string motif=view().Value.Crown,tone=view().Value.CrownHue;
         press("对比纹样");
-        if(Find<CrownStrip>(root()).Count()!=4)throw new Exception("Title rows");
+        if(Find<CrownStrip>(root()).Count()!=CrownArt.Styles.Length)throw new Exception("Title rows");
         render(1165,712,"crown");
         press("试色蔷薇");
         press(dark?"预览浅色":"预览深色");
@@ -290,7 +319,12 @@ class StudioTests {
         if(view().Value.WorkspaceStyle!="quiet"||view().Value.CrownHue!="glacier"||!view().Conversation)
             throw new Exception("Workspace finish and linked color");
         press("关闭装饰");
-        if(view().Value.WorkspaceStyle!="off"||Find<CheckBox>(root()).Any(c=>c.IsEnabled))
+        // The three 4.4 reading preferences remain available with decorative
+        // chrome off. The four per-zone decoration controls must still lock.
+        var controls=Find<CheckBox>(root()).ToList();
+        var reading=controls.Where(c=>new[]{"增强弱文字","代码阅读保护","长时间阅读"}.Contains(c.Content as string)).ToList();
+        if(view().Value.WorkspaceStyle!="off"||reading.Count!=3||reading.Any(c=>!c.IsEnabled)||
+            controls.Except(reading).Count()<4||controls.Except(reading).Any(c=>c.IsEnabled))
             throw new Exception("Disabled workspace");
         press("分区搭配与托盘设置");
         press("预览宽屏");press("预览对话");
@@ -379,6 +413,27 @@ class StudioTests {
         Console.WriteLine("PASS task-only save preserves theme association and history");
     }
     static void ShowcaseFlow(){
+        foreach(bool rail in new[]{false,true}){
+            var preview=StudioShowcase.Create((h,o)=>{},true,rail);
+            preview.Build(rail?2:0);
+            var host=(FrameworkElement)preview.Content;
+            var bounds=new Size(1165,712);
+            host.Measure(bounds);host.Arrange(new Rect(bounds));host.UpdateLayout();
+            var scene=Find<StudioPreview>(host).FirstOrDefault();
+            if(rail && (scene==null || !scene.SidebarMovie || DragonStudio.SidebarFilmIndex(scene.Value.Sidebar.Image)!=DragonStudio.SidebarFilmKeys.IndexOf("tracery")))
+                throw new Exception("New films shortcut did not load its sample");
+            if(!rail && (!Find<Button>(host).Any(b=>AutomationProperties.GetName(b)=="铃响一刻")||
+                scene==null || Path.GetFileName(scene.Value.Image)!="astra-bell.png"))
+                throw new Exception("New gallery shortcut did not load the new collection");
+            preview.Close();
+        }
+        var paired=StudioShowcase.Create((h,o)=>{},false,true);
+        paired.Build(2);
+        var previewScene=Find<StudioPreview>((FrameworkElement)paired.Content).FirstOrDefault();
+        if(previewScene==null || !previewScene.SidebarMovie ||
+            DragonStudio.SidebarFilmIndex(previewScene.Value.Sidebar.Image)!=DragonStudio.SidebarFilmKeys.IndexOf("equinox"))
+            throw new Exception("Luna and Sol showcase did not select the recommended sidebar");
+        paired.Close();
         var panel=StudioShowcase.Create((h,o)=>{});
         for(int i=0;i<11;i++){
             panel.Build(i);var el=(FrameworkElement)panel.Content;
@@ -389,7 +444,16 @@ class StudioTests {
         }
         panel.Close();Console.WriteLine("PASS independent showcase controls");
     }
-    [STAThread] static void Main(){
+    [STAThread] static int Main(){
+        try { RunChecks();return 0; }
+        catch(Exception e){
+            // WPF exceptions can themselves fail to format after teardown.
+            Console.Error.WriteLine(e.GetType().Name+" in StudioTests: "+e.Message);
+            Console.Error.WriteLine(e.StackTrace);
+            return 1;
+        }
+    }
+    static void RunChecks(){
         var root=Path.GetFullPath("client-theme");
         var folder=Path.Combine(root,"bin","StudioTests");
         Directory.CreateDirectory(folder);
@@ -466,7 +530,7 @@ class StudioTests {
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             panel=(FrameworkElement)recovery.Content;
             panel.Measure(bounds);panel.Arrange(new Rect(bounds));panel.UpdateLayout();
-            if(!Find<TextBlock>(panel).Any(t=>t.Text.Contains("First Light"))||off.IntroMode!="off")
+            if(!Find<TextBlock>(panel).Any(t=>t.Text.Contains("Genesis III")&&t.Text.Contains("11.5"))||off.IntroMode!="off")
                 throw new Exception("Intro recovery must edit only the draft");
             recovery.Close();
             StudioFlow(dialog,folder,dark);
@@ -545,6 +609,10 @@ class StudioTests {
                     bmp.Save(Path.Combine(folder,dark?"dark-menu.png":"light-menu.png"));
                 }
                 dialog.Build(0);
+                items.Single(x=>x.Text=="优化中心").PerformClick();
+                var optimizePanel=(FrameworkElement)dialog.Content;
+                optimizePanel.Measure(new Size(1165,712));optimizePanel.Arrange(new Rect(0,0,1165,712));optimizePanel.UpdateLayout();
+                if(!Find<TextBlock>(optimizePanel).Any(t=>t.Text=="运行实况"))throw new Exception("optimization center routing");
                 items.Single(x=>x.Text=="主题管家").PerformClick();
                 var home=(FrameworkElement)dialog.Content;var actualSize=new Size(1165,712);
                 home.Measure(actualSize);home.Arrange(new Rect(actualSize));home.UpdateLayout();

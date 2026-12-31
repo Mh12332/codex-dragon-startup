@@ -8,8 +8,8 @@ using Microsoft.Win32;
 
 static class DragonBrand
 {
-    static readonly int[] night={0xC4B9FF,0xCEAEFF,0x90CEFF,0xFFACD9,0xFFB4C8,0x81E4D2,0xFFC184,0xB8CBFF};
-    static readonly int[] day={0x5942BD,0x713AC2,0x135F9E,0xA72D72,0xA43258,0x09665E,0x9E4014,0x36488F};
+    static readonly int[] night={0xC4B9FF,0xCEAEFF,0x90CEFF,0xFFACD9,0xFFB4C8,0x81E4D2,0xFFC184,0xB8CBFF,0xFFE081};
+    static readonly int[] day={0x5942BD,0x713AC2,0x135F9E,0xA72D72,0xA43258,0x09665E,0x9E4014,0x36488F,0x5D419B};
     internal static Color Accent(string hue,bool dark){
         int n=Array.IndexOf(CrownArt.Hues,CrownArt.Hue(hue));
         return Color.FromArgb(unchecked((int)0xff000000)|(dark?night:day)[n]);

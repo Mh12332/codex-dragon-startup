@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -13,20 +14,29 @@ using Entry = ThemeLibrary.Entry;
 
 sealed partial class DragonStudio
 {
-    const int CharacterStart=6, SpecialStart=10, SeasonsStart=14, JourneyStart=18, StoriesStart=24, MomentsStart=29;
+    const int CharacterStart=7, SpecialStart=11, SeasonsStart=15, JourneyStart=19, StoriesStart=25, MomentsStart=30;
+    const int DispatchStart=35, LandscapeStart=43;
     static readonly string[] characterNames={"Astra","ChatGPT","Codex","Duo","Astra","Codex","Astra","ChatGPT","Astra","Codex","ChatGPT","Astra",
         "Astra","Codex","ChatGPT","Codex","GPT Image 2","Astra",
-        "Duo","Codex","Astra","Codex","ChatGPT","Astra","Studio","Astra","Codex","Astra"};
+        "Duo","Codex","Astra","Codex","ChatGPT","Astra","Studio","Astra","Codex","Astra",
+        "绫 Aya","砚 Yan","霓 Nia","皮普 Pip","Iris","墨绛","澪","Volt",
+        "玻璃折光","云上藏书","机械星图","彩色花窗","建筑光影","纸雕山水","抽象织物","极简太空"};
     static readonly double[] focalY={.39,.34,.53,.47,.44,.45,.43,.36,.40,.48,.36,.31,.43,.45,.41,.50,.43,.36,
-        .43,.39,.36,.48,.32,.49,.39,.28,.40,.30};
+        .43,.39,.36,.48,.32,.49,.39,.28,.40,.30,
+        .36,.39,.32,.415,.35,.42,.34,.46,
+        .47,.43,.43,.445,.67,.39,.55,.43};
     static readonly string[] artStyles={"朱红漫画","彩铅水彩","复古像素","蓝白版画"};
-    static readonly string[] galleryKeys={"astra","invitation","eclipse","portrait","eye","soft","desk","white","codex","pair","manga","pencil","pixel","tide",
+    static readonly string[] galleryKeys={"astra","lunasol","invitation","eclipse","portrait","eye","soft","desk","white","codex","pair","manga","pencil","pixel","tide",
         "bloom","rain","maple","snow","coast","radio","mint","shuttle","press","kite",
-        "pudding","whale","friday","bug","soda","cat","office","enter","quest","roof"};
-    static readonly string[] galleryNames={"Astra · 星轨","月下邀约","静夜观星","龙娘原画","紫瞳余像","轻雾阅读","晨间调试","纸飞机回信","午夜编译","构建成功","朱红回车","小鸭调试","像素终端","蓝海龙吟",
+        "pudding","whale","friday","bug","soda","cat","office","enter","quest","roof",
+        "bell","sumi","pop","wick","relay","seal","echo","volt",
+        "prism","folio","orrery","rosette","arcade","karst","loom","orbit"};
+    static readonly string[] galleryNames={"Astra · 星轨","日月背靠背","月下邀约","静夜观星","龙娘原画","紫瞳余像","轻雾阅读","晨间调试","纸飞机回信","午夜编译","构建成功","朱红回车","小鸭调试","像素终端","蓝海龙吟",
         "樱下提交","听雨终端","枫色来信","初雪联调","海风编译","深夜电台","薄荷缓存","月面漫游","油墨工坊","风筝信号",
-        "深夜便利店","云端列车","星期五下班","BUG 捕获计划","夏日弹珠汽水","猫与键盘","龙娘事务所","无限回车","像素冒险家","黄昏天台"};
-    static readonly string[] galleryHints={"动态壁纸与侧栏星盘同步","新月下的近景人像","低照度天文台全景","柔焦人像","紫瞳全景","柔化背景，关闭侧栏装饰",
+        "深夜便利店","云端列车","星期五下班","BUG 捕获计划","夏日弹珠汽水","猫与键盘","龙娘事务所","无限回车","像素冒险家","黄昏天台",
+        "铃响一刻","风过砚池","拆开彩蛋","借一盏灯","破晓速递","朱印校样","潮声译馆","光栅突围",
+        "棱镜午后","云端书库","黄铜星历","夜开花窗","正午回廊","千层青岚","经纬回声","寂静引力"};
+    static readonly string[] galleryHints={"动态壁纸与侧栏星盘同步","Luna 与 Sol，月白与朱红交映","新月下的近景人像","低照度天文台全景","柔焦人像","紫瞳全景","柔化背景，关闭侧栏装饰",
         "Astra 在晨光中调试，清透雾紫","ChatGPT 白龙娘捎来的薄荷色回信","Codex 小白龙守着深蓝终端","Astra 和 Codex 庆祝编译完成，暮色蔷薇",
         "Astra 按下回车，朱红与黑白网点","Codex 和她的调试小鸭，柔和彩铅","Astra 的复古终端，午夜像素画","ChatGPT 与白龙，蓝白木版画",
         "春 · Astra，樱花与轻柔粉霞","夏 · Codex 小白龙，雨滴与青色涟漪","秋 · ChatGPT 大白龙，枫叶与暖琥珀","冬 · Astra，初雪与冰晶",
@@ -34,11 +44,32 @@ sealed partial class DragonStudio
         "Codex 小白龙与倒挂的失重小鸭，月球探险","GPT Image 2 黑龙娘的金鱼版画工坊","Astra 放飞燕子风筝，晴空下的纸鸢",
         "最后一份布丁，被 Codex 抢先拿走了。","Codex 隔着车窗，遇见云海中的鲸鱼。","Astra 合上电脑，周末从这一刻开始。",
         "Codex 追着一只逃出屏幕的像素虫。","ChatGPT 刚打开瓶盖，夏天就冒了出来。","Astra 的键盘成了猫咪的午睡垫。",
-        "龙娘们各忙各的，午后的事务所热闹起来。","越过巨大的键帽，在城市上空按下回车。","Codex 提灯探索代码地下城。","天台的晚风为 Astra 捎来一架纸飞机。"};
-    static readonly string[] assetKeys={"eye","portrait","astra","eclipse","invitation","desk","white","codex","pair","manga","pencil","pixel","tide",
+        "龙娘们各忙各的，午后的事务所热闹起来。","越过巨大的键帽，在城市上空按下回车。","Codex 提灯探索代码地下城。","天台的晚风为 Astra 捎来一架纸飞机。",
+        "绫接起老电话，听筒里传来明天的铃声。","砚刚落笔，墨燕就乘风飞出了纸面。",
+        "霓戴上耳机，藏在尾奏里的彩蛋响了。","皮普借来一盏灯，飞蛾却停在了她的鼻尖。",
+        "飞行信使 Iris 在云上追到了第一封回信。","墨绛推了推眼镜，错字竟化作一尾小龙。",
+        "澪贴近海螺，听见了水母的问候。","调试员 Volt 发现了逃跑的蓝色甲虫。",
+        "午后的光穿过玻璃，折成一叠冰蓝和浅紫。","积云翻过书脊，藏书塔又高了一层。",
+        "黄铜齿轮转过一格，星图上的夜空向西移去。","暮色落下，窗上的花才一瓣瓣亮起来。",
+        "穿过陶土色的拱门，台阶尽头是海。","松枝探出纸峰，铜色的太阳浮上云海。",
+        "珊瑚红与莓紫的丝线在暗处交织。","探测器越过行星背面，遇见一线琥珀色的光。"};
+    // Preserve release order for rotation and keep the latest set independent
+    // of card positions and the number of cards that fit on a page.
+    static readonly string[] newArtworkKeys={"bell","sumi","pop","wick","prism","folio","orrery","rosette"};
+    static readonly string[] editionKeys=new[]{"relay","seal","echo","volt","arcade","karst","loom","orbit"}
+        .Concat(newArtworkKeys).ToArray();
+    static readonly string[] assetKeys=new[]{"eye","portrait","astra","eclipse","invitation","desk","white","codex","pair","manga","pencil","pixel","tide",
         "bloom","rain","maple","snow","coast","radio","mint","shuttle","press","kite",
-        "pudding","whale","friday","bug","soda","cat","office","enter","quest","roof"};
+        "pudding","whale","friday","bug","soda","cat","office","enter","quest","roof","lunasol"}
+        .Concat(editionKeys).ToArray();
     static readonly int[] thumbnailIndex=Array.ConvertAll(galleryKeys,key=>Array.IndexOf(assetKeys,key=="soft"?"eye":key));
+    static readonly int welcomeIndex=Array.IndexOf(galleryKeys,"lunasol");
+    static int MotionSeconds(string key){return key=="lunasol"?8:key=="astra"?16:0;}
+    static string GalleryRole(int index){
+        if(index<0)return "Codex Dragon";
+        if(galleryKeys[index]=="lunasol")return "Luna × Sol";
+        return index<CharacterStart?"Astra":characterNames[index-CharacterStart];
+    }
     readonly BitmapSource[] thumbnails=new BitmapSource[assetKeys.Length];
     internal static string ArtPath(string key){
         return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","astra-"+key+".png");
@@ -64,18 +95,20 @@ sealed partial class DragonStudio
         }
     }
     static string GalleryAsset(int i){
-        return i==2?DragonContext.AstraPath:i==0?DragonContext.StillPath:i==1?DragonContext.PortraitPath:ArtPath(assetKeys[i]);
+        switch(assetKeys[i]){
+            case "astra":return DragonContext.AstraPath;
+            case "lunasol":return DragonContext.LunaSolPath;
+            case "eye":return DragonContext.StillPath;
+            case "portrait":return DragonContext.PortraitPath;
+            default:return ArtPath(assetKeys[i]);
+        }
     }
     int CoverIndex(int selected){
-        if(selected>=0)return selected;
-        if(!o.Enabled||o.NativeLaunch||o.Strength<=0)return -1;
-        if(o.Image==null)return Array.IndexOf(galleryKeys,"eye");
-        for(int i=0;i<galleryKeys.Length;i++){
-            if(ThemeFile.SameAsset(o.Image,GalleryAsset(thumbnailIndex[i])))return i;
-        }
-        return -1;
+        return selected>=0 ? selected : CoverIndexFor(o);
     }
     static int CollectionFor(int index){
+        if(index>=LandscapeStart)return LandscapeStart;
+        if(index>=DispatchStart)return DispatchStart;
         if(index>=MomentsStart)return MomentsStart;
         if(index<0||index>=StoriesStart)return StoriesStart;
         if(index>=JourneyStart)return JourneyStart;
@@ -83,8 +116,8 @@ sealed partial class DragonStudio
         return index>=SpecialStart?SpecialStart:index>=CharacterStart?CharacterStart:0;
     }
     int InitialCollection(){
-        int index=Array.IndexOf(galleryKeys,SelectedTheme());
-        if(index<0&&o.Image!=null)index=CoverIndex(index);
+        int index=WelcomeCover?welcomeIndex:Array.IndexOf(galleryKeys,SelectedTheme());
+        if(index<0)index=CoverIndex(index);
         int start=CollectionFor(index);
         seriesPage=Math.Max(0,index-start)/PerPage;
         return start;
@@ -162,7 +195,7 @@ sealed partial class DragonStudio
         });
     }
     void ReframeArtwork(){
-        int index=WelcomeCover?StoriesStart:selectedArt;
+        int index=WelcomeCover?welcomeIndex:selectedArt;
         if(Contrast)return;
         heroPlate.OpacityMask=null;
         if(neutralCover!=null)neutralCover.Visibility=Visibility.Collapsed;
@@ -186,7 +219,8 @@ sealed partial class DragonStudio
         double center=index>=CharacterStart?focalY[index-CharacterStart]:asset=="eye"?.44:asset=="invitation"?.38:asset=="portrait"?.36:asset=="eclipse"?.396:.27;
         double part=Math.Min(1,width*heroRatio*source.PixelWidth/source.PixelHeight);
         heroArt.Viewbox=new Rect(0,Math.Max(0,Math.Min(1-part,center-part*.43)),width,part);
-        if(index>=StoriesStart)StoryFrame(heroArt,heroPlate,index-StoriesStart,part,false);
+        if(asset=="lunasol")DuoCover(heroArt,heroPlate,part,false);
+        else if(index>=StoriesStart)StoryFrame(heroArt,heroPlate,index-StoriesStart,part,false);
         if(heroArt.ImageSource!=source){
             bool animate=heroArt.ImageSource!=null&&galleryHero.IsVisible&&SystemParameters.ClientAreaAnimation;
             heroArt.ImageSource=source;
@@ -248,15 +282,21 @@ sealed partial class DragonStudio
         heroSelection.TextWrapping=TextWrapping.NoWrap;heroSelection.TextTrimming=TextTrimming.CharacterEllipsis;
         heroSelection.Foreground=Contrast?ink:B("#EBE6FF");
         heroType.Children.Add(heroSelection);
+        heroTitle.SizeChanged+=delegate{FitCoverShade(heroWidth);};
+        heroSelection.SizeChanged+=delegate{FitCoverShade(heroWidth);};
         var actions=heroActions=new StackPanel{Orientation=Orientation.Horizontal};
         var zoom=heroZoom=FilmAction("\uE740","工作区预览",TogglePreview,true);
         zoom.ToolTip="放大预览  (F11)";AutomationProperties.SetName(zoom,"放大预览");actions.Children.Add(zoom);
         var album=FilmAction("\uEB9F","沉浸画册",OpenGallery,false);
-        album.ToolTip="全屏欣赏原画    F8";AutomationProperties.SetAcceleratorKey(album,"F8");actions.Children.Add(album);
+        album.ToolTip="按 F8 欣赏原画。遇到动态壁纸，按空格播放或返回封面。";
+        AutomationProperties.SetAcceleratorKey(album,"F8");actions.Children.Add(album);
         favoriteTheme=FilmAction("\uE734","收藏主题",ToggleFavorite,false);
         favoriteTheme.MouseRightButtonUp+=delegate(object sender,MouseButtonEventArgs e){e.Handled=true;OpenFavorites();};
         ToolTipService.SetShowOnDisabled(favoriteTheme,true);actions.Children.Add(favoriteTheme);
-        var play=FilmAction("\uE768","预览片头",PlayPreview,false);play.ToolTip="按当前声音设置播放，单击或按 Esc 跳过";
+        var play=FilmAction("\uE8B2","片头",PlayPreview,false);
+        AutomationProperties.SetName(play,"预览片头");
+        play.ToolTip="预览启动片头，沿用当前声音设置。单击或按 Esc 跳过。";
+        AutomationProperties.SetHelpText(play,"要看动态壁纸，请在沉浸画册中按空格。");
         actions.Children.Add(play);
         if(!showcase){
             var open=FilmAction("\uE7F4",offline?"打开 Codex":"启动客户端",OpenWorkspace,false);
@@ -326,16 +366,16 @@ sealed partial class DragonStudio
     void AdaptHome(double width,double height){
         double h=Math.Max(170,Math.Min(height-307,Math.Min(height*(width<555?.39:.447),width*.436)));
         galleryHero.Height=h;heroWidth=width;
-        FitCoverShade(width);
         heroRatio=h/Math.Max(1,width);ReframeArtwork();
         heroType.Margin=new Thickness(width<808?24:40,0,0,h<238?11:22);
         heroTitle.FontSize=Math.Max(26,Math.Min(64,Math.Min(h*.194,width*.061)));
         heroTitle.MaxWidth=Math.Max(184,width*.43);
         heroTitle.HorizontalAlignment=HorizontalAlignment.Left;
-        heroSelection.Margin=new Thickness(1,0,0,h<210?9:h<239?14:22);heroSelection.MaxWidth=Math.Max(196,width*.50);
+        heroSelection.Margin=new Thickness(1,0,0,h<210?9:h<239?14:22);heroSelection.MaxWidth=Math.Max(196,width*.51);
+        FitCoverShade(width);
         foreach(Button b in heroActions.Children){
             int order=heroActions.Children.IndexOf(b);
-            bool icon=order>=2||order==1&&width<655||width<452;
+            bool icon=(order>=2&&(order!=3||width<635))||order==1&&width<655||width<452;
             CompactButton(b,icon);
             b.Padding=icon?new Thickness(width<545?7:10,0,width<545?7:10,0):
                 width<808?new Thickness(9,0,9,0):new Thickness(14,0,14,0);
@@ -420,6 +460,7 @@ sealed partial class DragonStudio
     }
     void RefreshGallery(){
         UpdateSelection();
+        if(Searching){ShowMatches(visiblePage);return;}
         bool fromLibrary=MatchesSavedTheme;
         int selected=Array.IndexOf(galleryKeys,selectedTheme);
         SyncSeries();
@@ -479,6 +520,7 @@ sealed partial class DragonStudio
     }
     FrameworkElement ArtTile(string name,string caption,string key,BitmapSource art,bool selected,Action pick,Entry item){
         int role=Array.IndexOf(galleryKeys,key)-CharacterStart;
+        bool featured=role<0&&item==null;
         var outer=new Grid{Margin=new Thickness(6)};
         var button=Btn("",pick);
         button.PreviewKeyDown+=MoveTile;
@@ -492,7 +534,9 @@ sealed partial class DragonStudio
         var highlight=GalleryBlend(pigment.Gold,pigment.Light,.30);
         var radius=new CornerRadius(11);
         if(!Contrast){
-            layer.Children.Add(new Border{Background=Wash("#534877","#263451",false),CornerRadius=radius});
+            var backdrop=featured?new LinearGradientBrush(GalleryBlend(ColorOf("#11142C"),pigment.Ink,.56),
+                GalleryBlend(ColorOf("#17182E"),pigment.Body,.24),0):Wash("#534877","#263451",false);
+            layer.Children.Add(new Border{Background=backdrop,CornerRadius=radius});
             if(art!=null){
                 var brush=new ImageBrush(art){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top};
                 if(role>=0){
@@ -501,14 +545,14 @@ sealed partial class DragonStudio
                     double half=Math.Min(.37,focalY[role]);
                     brush.Viewbox=new Rect(0,focalY[role]-half,1,2*half);
                 }
-                if(key=="eye")brush.Viewbox=new Rect(.49,.22,.5,.54);
-                if(key=="portrait")brush.Viewbox=new Rect(.295,0,.705,.736);
                 if(key=="soft")brush.Viewbox=new Rect(.06,.2,.73,.75);
                 var imageLayer=new Border{Background=brush,CornerRadius=radius};
                 int story=role+CharacterStart-StoriesStart;
-                if(story>=0)imageLayer.SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
-                    if(e.NewSize.Width>0&&e.NewSize.Height>0)
-                        StoryFrame(brush,imageLayer,story,e.NewSize.Height/e.NewSize.Width*art.PixelWidth/art.PixelHeight,true);
+                if(story>=0 || (featured&&key!="soft"))imageLayer.SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
+                    if(e.NewSize.Width<=0||e.NewSize.Height<=0)return;
+                    double part=e.NewSize.Height/e.NewSize.Width*art.PixelWidth/art.PixelHeight;
+                    if(featured)FeaturedCover(brush,imageLayer,key,part);
+                    else StoryFrame(brush,imageLayer,story,part,true);
                 };
                 layer.Children.Add(imageLayer);
                 if(key=="soft")layer.Children.Add(new Border{Background=Wash("#B5C8BEE5","#B17884B4",false),CornerRadius=radius});
@@ -519,16 +563,34 @@ sealed partial class DragonStudio
             dim.GradientStops.Add(new GradientStop(ColorOf("#00080B1F"),.40));
             dim.GradientStops.Add(new GradientStop(ColorOf("#8F090C21"),.75));
             if(role>=0)dim=ArtworkShade(pigment,true);
+            else if(featured){
+                dim=Wash("#D30B0C21","#000B0C21",false);
+                dim.GradientStops.Add(new GradientStop(ColorOf("#A80B0C21"),.24));
+                dim.GradientStops.Add(new GradientStop(ColorOf("#000B0C21"),.54));
+            }
             layer.Children.Add(new Border{Background=dim,CornerRadius=radius});
         }
-        var label=Text(name,14);label.FontWeight=FontWeights.SemiBold;
+        var label=Text(name,featured?17:14);label.FontWeight=FontWeights.SemiBold;
         label.TextWrapping=TextWrapping.NoWrap;label.TextTrimming=TextTrimming.CharacterEllipsis;
         label.Margin=new Thickness(13,0,12,10);label.VerticalAlignment=VerticalAlignment.Bottom;
         label.Foreground=Contrast?ink:Brushes.White;
+        int seconds=MotionSeconds(key);
         var symbol=Symbol("\uE73E",12);
         symbol.HorizontalAlignment=HorizontalAlignment.Center;
         var badge=new Border{Child=symbol,Margin=new Thickness(10),Width=23,Height=23,CornerRadius=new CornerRadius(12),
             HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
+        TextBlock duration=null;
+        if(seconds>0){
+            var line=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+            badge.Child=null;
+            badge.Width=Double.NaN;
+            badge.Padding=new Thickness(9,0,10,0);
+            duration=Text("动态  "+seconds+" 秒",11);
+            duration.Margin=new Thickness(5,0,0,0);
+            duration.FontWeight=FontWeights.SemiBold;
+            line.Children.Add(symbol);line.Children.Add(duration);badge.Child=line;
+            button.ToolTip=caption+"  ·  "+seconds+" 秒循环";
+        }
         if(role>=0){
             var group=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(23,0,0,0)};
             int season=role+CharacterStart-SeasonsStart;
@@ -579,13 +641,14 @@ sealed partial class DragonStudio
         layer.Children.Add(outline);
         Action<bool> mark=isSelected=>{
             symbol.Text=isSelected?"\uE73E":"\uE768";
-            symbol.Foreground=Contrast?SystemColors.HighlightTextBrush:isSelected?B("#272038"):Brushes.White;
-            badge.Background=Contrast?accent:isSelected?new SolidColorBrush(highlight):B("#BC15172C");
-            badge.Visibility=isSelected||key=="astra"?Visibility.Visible:Visibility.Collapsed;
+            symbol.Foreground=Contrast?(isSelected?SystemColors.HighlightTextBrush:ink):isSelected?B("#272038"):Brushes.White;
+            if(duration!=null)duration.Foreground=symbol.Foreground;
+            badge.Background=Contrast?(isSelected?accent:surface):isSelected?new SolidColorBrush(highlight):B("#DE15172C");
+            badge.Visibility=isSelected||seconds>0?Visibility.Visible:Visibility.Collapsed;
             outline.BorderThickness=new Thickness(isSelected?2:1);
             outline.BorderBrush=Contrast?(isSelected?accent:ink):isSelected?
-                new LinearGradientBrush(highlight,pigment.Body,27):B("#33D7DAFF");
-            AutomationProperties.SetHelpText(button,isSelected?"当前主题":caption);
+                new LinearGradientBrush(highlight,pigment.Body,27):B(o.DarkStudio?"#33D7DAFF":"#40273458");
+            AutomationProperties.SetHelpText(button,isSelected?"当前主题":(string)button.ToolTip);
         };
         mark(selected);
         if(item==null)galleryChecks[Array.IndexOf(galleryKeys,key)]=mark;

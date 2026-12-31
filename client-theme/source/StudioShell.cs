@@ -14,16 +14,18 @@ sealed partial class DragonStudio
 {
     internal Action LaunchWorkspace;
     Brush edge, tint, link;
-    BitmapSource cover;
+    BitmapSource filmCover;
+    bool coverIsFirstLight;
     Border banner;
     Button previewAction;
     StackPanel navTabs;
-    static readonly int[] navOrder={0,9,10,8,7,1,2,3,4,5,6};
+    static readonly int[] navOrder={0,9,10,8,7,1,2,3,OptimizePage,4,5,6};
     static readonly int[] shortcuts={0,7,1,2,3,4,5,6,8};
     TextBlock previewCaption;
     TextBlock brandName;
     DockPanel brandBlock;
-    Button compactToggle,nightToggle;
+    Button compactToggle;
+    StackPanel nightToggle;
     FrameworkElement brandMark,brandCaption;
     bool compactRail;
     FrameworkElement panel, rail, previewCard;
@@ -41,7 +43,7 @@ sealed partial class DragonStudio
     readonly string[] subtitles={
         "选择一套外观，在预览中查看变化。","调整背景构图与文字可读性。","单独装饰项目列表，或与聊天区共用全景。","搭配窗口纹样和会话标题下的光线。",
         "选择开场动画，分别调整音乐、配音和音效。","选择客户端启动方式，管理桌面与托盘入口。","查看运行状态，检查外观与启动问题。","分别调整客户端的浅色与深色方案。","统一消息、输入框与项目列表的配色和细节。",
-        "收藏常用主题，安排日夜、轮换与项目外观。","设置托盘任务提醒，搭配各区域的纹样和配色。"
+        "收藏常用主题，安排日夜、轮换与项目外观。","设置托盘任务提醒，搭配各区域的纹样和配色。","阅读建议、主题体检和本机性能。"
     };
     [DllImport("dwmapi")]static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
     void FrameTheme(){
@@ -61,7 +63,7 @@ sealed partial class DragonStudio
         b.Content=line;AutomationProperties.SetName(b,label);
         return b;
     }
-    void PlayPreview(){preview.StopMovie();UpdateMovieButton();play(new WindowInteropHelper(this).Handle,o);}
+    void PlayPreview(){preview.StopMovie();UpdateMovieButton();play(new WindowInteropHelper(this).Handle,Copy(o));}
     void OpenWorkspace(){preview.StopMovie();UpdateMovieButton();if(LaunchWorkspace!=null)LaunchWorkspace();else ClientEntry.OpenNative();}
     Border Card(UIElement child,Thickness pad){
         return new Border{Background=surface,BorderThickness=new Thickness(1),BorderBrush=edge,CornerRadius=new CornerRadius(16),Child=child,Padding=pad};
@@ -96,19 +98,19 @@ sealed partial class DragonStudio
         title.Foreground=Contrast?NavInk:Brushes.White;title.FontFamily=new FontFamily("Segoe UI Semibold");title.Margin=new Thickness(0);
         var tag=Text("外观中心  ·  "+typeof(DragonStudio).Assembly.GetName().Version.ToString(3),11,true);tag.Margin=new Thickness(0,3,0,0);tag.Foreground=Contrast?NavInk:B("#BDC1DC");
         label.Children.Add(title);label.Children.Add(tag);brand.Children.Add(label);Add(nav,brand,Dock.Top);
-        var toggle=nightToggle=CommandButton(o.DarkStudio?"\uE706":"\uE708",o.DarkStudio?"浅色界面":"深色界面",()=>{o.DarkStudio=!o.DarkStudio;Build(page);});
-        toggle.ToolTip=o.DarkStudio?"浅色界面":"深色界面";
-        toggle.Margin=new Thickness(15,9,15,16);toggle.Background=Contrast?soft:B("#DB272943");toggle.Foreground=NavInk;Add(nav,toggle,Dock.Bottom);
+        nightToggle=ClientModeRail();
+        Add(nav,nightToggle,Dock.Bottom);
         var tabs=new StackPanel{Margin=new Thickness(12,0,10,0)};
         navTabs=tabs;
         foreach(int i in navOrder){
-            if(i==0||i==4){
+            if(i==0||i==OptimizePage){
                 var group=Text(i==0?"外观":"启动与管理",11,true);
                 group.Foreground=Contrast?NavInk:B("#AFB4D4");group.Margin=new Thickness(13,i==0?5:22,0,7);tabs.Children.Add(group);
             }
             int k=i;
             var b=CommandButton(icons[k],titles[k],()=>Build(k));
-            b.ToolTip=titles[k]+(k==10?"":"    Ctrl+"+(Array.IndexOf(shortcuts,k)+1));
+            b.ToolTip=titles[k]+(k==10?"":k==OptimizePage?"    Ctrl+K":"    Ctrl+"+(Array.IndexOf(shortcuts,k)+1));
+            if(k==OptimizePage)AutomationProperties.SetAcceleratorKey(b,"Ctrl+K");
             var symbol=(TextBlock)((StackPanel)b.Content).Children[0];
             symbol.Width=20;symbol.Margin=new Thickness(0,0,10,0);symbol.FontSize=16;
             b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(12,11,3,11);
@@ -145,11 +147,14 @@ sealed partial class DragonStudio
         AutomationProperties.SetHelpText(b,active?"当前页面":subtitles[k]);
     }
     Border Film(){
-        if(cover==null){
-            using(var stream=typeof(DragonStudio).Assembly.GetManifestResourceStream("dragon.astra.jpg"))
-                cover=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
-            cover.Freeze();
+        bool first=o.FirstLight;
+        if(filmCover==null||coverIsFirstLight!=first){
+            using(var stream=typeof(DragonStudio).Assembly.GetManifestResourceStream(IntroFilms.Cover(first)))
+                filmCover=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+            filmCover.Freeze();
+            coverIsFirstLight=first;
         }
+        var cover=filmCover;
         var frame=new Grid();
         var art=new ImageBrush(cover){Stretch=Stretch.UniformToFill,AlignmentY=AlignmentY.Top};
         var rect=new Border{Background=art,CornerRadius=new CornerRadius(13)};
@@ -160,9 +165,9 @@ sealed partial class DragonStudio
         shade.GradientStops.Add(new GradientStop(Color.FromArgb(0,21,23,50),.54));
         frame.Children.Add(new Border{Background=shade,CornerRadius=new CornerRadius(13)});
         var copy=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(24,0,0,0)};
-        var over=Text("A S T R A     /     6.3",10);over.Foreground=B("#F1D49B");over.FontWeight=FontWeights.SemiBold;
+        var over=Text(first?"A S T R A     /     初光":"A S T R A     /     超新星",11);over.Foreground=B("#F1D49B");over.FontWeight=FontWeights.SemiBold;
         over.Margin=new Thickness(0,0,0,4);copy.Children.Add(over);
-        var film=Text("First Light",30);film.FontFamily=new FontFamily("Georgia");film.FontStyle=FontStyles.Italic;
+        var film=Text(first?"First Light":"Genesis III",30);film.FontFamily=new FontFamily("Georgia");film.FontStyle=FontStyles.Italic;
         film.FontWeight=FontWeights.Normal;film.Foreground=Brushes.White;film.Margin=new Thickness(0,0,0,11);
         copy.Children.Add(film);
         var playButton=CommandButton("\uE768","预览片头",PlayPreview);playButton.Background=B("#F5FFFFFF");playButton.Foreground=B("#272643");playButton.FontWeight=FontWeights.SemiBold;
@@ -173,10 +178,10 @@ sealed partial class DragonStudio
         frame.SizeChanged+=delegate{
             double w=frame.ActualWidth,h=frame.ActualHeight;
             if(w<1||h<1)return;
-            // Keep Astra's gaze and outstretched hand above the clouds.
-            const double cropWidth=.97;
+            // Keep the eyes and the star ring in frame during the dive.
+            double cropWidth=first?.90:.97;
             double portion=Math.Min(1,cropWidth*(h/w)*cover.PixelWidth/cover.PixelHeight);
-            art.Viewbox=new Rect(0,Math.Max(0,Math.Min(1-portion,.354-portion*.56)),cropWidth,portion);
+            art.Viewbox=new Rect(0,Math.Max(0,Math.Min(1-portion,(first?.40:.46)-portion*.53)),cropWidth,portion);
             film.FontSize=w<355?21:h<130?22:w>620?34:30;
             copy.Margin=new Thickness(w<355?17:24,0,0,0);
         };
@@ -192,8 +197,7 @@ sealed partial class DragonStudio
         compactToggle.ToolTip=toggleTitle+"    Ctrl+B";
         compactToggle.Width=compactRail?40:30;
         compactToggle.Height=compactRail?38:31;
-        CompactButton(nightToggle,compactRail);
-        nightToggle.Margin=compactRail?new Thickness(10,7,10,12):new Thickness(15,9,15,16);
+        AdaptClientMode(shortWindow);
         navTabs.Margin=compactRail?new Thickness(9,0,9,0):new Thickness(12,0,10,0);
         if(railArt!=null){
             double room=h-536;
@@ -217,10 +221,11 @@ sealed partial class DragonStudio
             glyph.TextAlignment=TextAlignment.Center;glyph.Margin=new Thickness(0,0,compactRail?0:10,0);
             row.Children[1].Visibility=compactRail?Visibility.Collapsed:Visibility.Visible;
             tab.HorizontalContentAlignment=compactRail?HorizontalAlignment.Center:HorizontalAlignment.Left;
-            double pad=shortWindow?5:h<690?7:9;
+            double pad=shortWindow?3:h<650?5:h<720?7:9;
             tab.Padding=new Thickness(compactRail?0:11,pad,compactRail?0:3,pad);
         }
         if(galleryHero!=null){AdaptHome(w-rail.Width,h);return;}
+        if(page==OptimizePage)return;
         if(browseCrown)return;
         // A small desktop work area can be narrower than the usual minimum
         // window. Keep the action bar usable and let the inspector scroll.
@@ -259,10 +264,11 @@ sealed partial class DragonStudio
             Background=surface=SystemColors.WindowBrush;ink=muted=link=SystemColors.WindowTextBrush;
             soft=tint=SystemColors.ControlBrush;edge=SystemColors.WindowTextBrush;accent=SystemColors.HighlightBrush;
         }
-        Resources["TrackOn"]=B(d?"#AB99FA":"#6654C9");
-        Resources["TrackOff"]=B(d?"#676A85":"#8D91AB");
+        Resources["TrackOn"]=B(d?"#977FF7":"#6654C9");
+        Resources["TrackOff"]=B(d?"#7F839C":"#7A7E95");
         Resources["TrackWell"]=B(d?"#41455D":"#E1E3EF");
-        Resources["FocusRing"]=Contrast?SystemColors.HighlightBrush:B(d?"#FFDC9C":"#9079EF");
+        Resources["FocusRing"]=Contrast?SystemColors.HighlightBrush:B(d?"#FFDC9C":"#7965D9");
+        Resources["FocusInset"]=Contrast?SystemColors.WindowTextBrush:B(d?"#191630":"#FFFFFF");
         Foreground=ink;
         FrameTheme();
     }
@@ -325,7 +331,7 @@ sealed partial class DragonStudio
         return Card(new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},new Thickness(20,19,12,15));
     }
     void TogglePreview(){
-        if(page==5||page==6)return;
+        if(page==5||page==6||page==OptimizePage)return;
         if(!expanded)panelOffset=inspector.VerticalOffset;
         else restoreOffset=true;
         expanded=!expanded;
@@ -338,11 +344,13 @@ sealed partial class DragonStudio
     }
     void ToggleCompare(){
         comparing=!comparing;
+        comparisonMode=null;
         if(comparing)baseline=colors.OriginalCopy();
-        Refresh();
+        RebuildPreview();
     }
     int lastNav=-1,layoutVersion;
     void FrameLayout(int index,double offset){
+        refreshOptimization=null;
         collectButton=null;compareButton=null;previewCaption=null;subtitle=null;galleryHero=null;
         if(restoreOffset){offset=panelOffset;restoreOffset=false;}
         Appearance();
@@ -358,6 +366,9 @@ sealed partial class DragonStudio
         }else if(root.Children.Count>1){
             root.Children.RemoveAt(1);
         }
+        // Switching between a fixed mode and system can keep the same palette.
+        // Update the selection even when the navigation itself was reused.
+        SyncClientModeRail();
         rail.Visibility=Visibility.Visible;
         if(lastNav!=page){
             foreach(var child in navTabs.Children){
@@ -369,23 +380,31 @@ sealed partial class DragonStudio
         var main=new DockPanel{Margin=new Thickness(20,17,20,12)};
         var footer=new DockPanel{Margin=new Thickness(0,11,0,0)};
         save=Btn(offline?"保存设置":"保存并应用",Commit,true);
-        save.ToolTip=offline?"保存后重启龙娘工具生效  (Ctrl+S)":"保存并应用当前修改  (Ctrl+S)";
+        save.ToolTip=offline?"保存后重启龙娘工具生效  (Ctrl+S)":"立即应用，留在当前页继续调整  (Ctrl+S)";
         save.Padding=new Thickness(18,10,18,10);save.Margin=new Thickness(6,3,0,3);Add(footer,save,Dock.Right);
         if(showcase)save.Visibility=Visibility.Collapsed;
         var cancel=Btn(showcase?"退出体验":"关闭",Close,showcase);cancel.IsCancel=true;cancel.ToolTip="关闭外观中心  (Esc)";Add(footer,cancel,Dock.Right);
-        undo=Btn("撤销修改",()=>{o=Copy(initial);RememberSelection(o);colors.Reset();ResetAutomation();Build(page);});
+        undo=Btn("撤销修改",()=>{pendingPaletteToken=null;o=Copy(initial);RememberSelection(o);ResetClientColors(false);ResetAutomation();Build(page);});
         undo.Background=Brushes.Transparent;Add(footer,undo,Dock.Right);
         state=Text("",13,true);state.VerticalAlignment=VerticalAlignment.Center;
         state.TextWrapping=TextWrapping.NoWrap;state.TextTrimming=TextTrimming.CharacterEllipsis;
-        footer.Children.Add(state);Add(main,footer,Dock.Bottom);
+        FooterTools(footer);Add(main,footer,Dock.Bottom);
         banner=null;footerTip=null;crownDetail=null;crownSample=null;detailScale=null;sampleName=null;sampleFlash=null;
         syncChoices=null;sampleSurface=null;
         if(preview==null)preview=new StudioPreview{Changed=SyncPicture};
         else if(stage!=null)stage.Child=null;
         preview.Value=o;preview.Palette=colors;preview.Dark=darkPreview;preview.ColorSample=page==7;preview.Conversation=page>=8||page==0;
-        preview.Side=page==2&&o.SidebarMode=="independent";
+        preview.SidebarEditor=page==2;
+        preview.Side=preview.SidebarEditor&&o.SidebarMode=="independent";
         preview.IsHitTestVisible=(page==1||page==2&&(o.SidebarMode=="shared"||preview.Side))&&!o.NativeLaunch&&(preview.Side?o.Sidebar.Enabled:o.Enabled);
         preview.InvalidateVisual();stats=null;
+        if(page==OptimizePage){
+            settings=null;panel=null;previewCard=null;stage=null;movieButton=null;
+            inspector=OptimizationCenter(offset);
+            main.Children.Add(inspector);
+            Mount(root,main);
+            return;
+        }
         if(page==0&&!expanded){
             main.Margin=new Thickness();
             footer.Margin=new Thickness(22,7,22,10);
@@ -429,6 +448,9 @@ sealed partial class DragonStudio
             if(page==4&&!expanded){banner=Film();Add(col,banner,Dock.Top);}
             var metrics=store.ReadMetrics();
             SizeSample(metrics);
+            // The actual dock may be collapsed. Keep a local sample for the
+            // sidebar editor, including its full-screen preview without cards.
+            if(preview.SidebarEditor&&preview.SideFraction<=0)preview.SideFraction=.20;
             stage=new Viewbox{Child=preview,Stretch=Stretch.Uniform};
             var stagePanel=new DockPanel();
             var bar=new DockPanel{Margin=new Thickness(0,0,0,9)};
@@ -440,9 +462,10 @@ sealed partial class DragonStudio
             Add(bar,movieButton,Dock.Right);
             var choices=new UniformGrid{Columns=2};
             foreach(bool night in new[]{false,true}){
-                var change=Btn(night?"深色":"浅色",()=>{darkPreview=night;RebuildPreview();});
+                var change=Btn(night?"深色":"浅色",()=>ToggleClientMode(night));
+                change.ToolTip=comparing?"仅对照原样，不改动设置":showcase?"仅切换体验外观":("保存后 Codex 也将使用"+(night?"深色":"浅色")+"。按 Ctrl+2 可选跟随系统。");
                 change.Padding=new Thickness(12,4,12,4);change.Margin=new Thickness(0);change.FontSize=12;
-                if(darkPreview!=night){change.Background=Brushes.Transparent;change.Foreground=muted;}
+                if(PreviewDark!=night){change.Background=Brushes.Transparent;change.Foreground=muted;}
                 else {change.FontWeight=FontWeights.SemiBold;change.Background=surface;change.Foreground=link;}
                 choices.Children.Add(change);
             }
@@ -478,7 +501,7 @@ sealed partial class DragonStudio
                 page==3?"顶栏自动适应窗口宽度，空间不足时收起。":
                 page==4?"按当前设置试听，单击画面或按 Esc 退出预览。":
                 preview.IsHitTestVisible?"拖动预览调整构图，滚动鼠标缩放。":
-                page==0?"选择主题后可对照原样，保存后生效。":"深浅切换仅用于预览，不改变客户端当前模式。",12,true);
+                page==0?"选择主题后可对照原样，保存后生效。":showcase?"体验模式不会修改 Codex。":"保存后同步 Codex 深浅外观。按 Ctrl+2 可选跟随系统。",12,true);
             footerTip.Margin=new Thickness(2,10,0,0);Add(col,footerTip,Dock.Bottom);
             col.Children.Add(PreviewFrame(stagePanel));
             previewCard=col;

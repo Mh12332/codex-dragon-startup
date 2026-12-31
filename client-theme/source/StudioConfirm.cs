@@ -16,6 +16,7 @@ sealed partial class DragonStudio
         };
         dialog.Resources[typeof(Button)]=Resources[typeof(Button)];
         dialog.Resources["FocusRing"]=Resources["FocusRing"];
+        dialog.Resources["FocusInset"]=Resources["FocusInset"];
         dialog.SourceInitialized+=delegate{
             if(Contrast)return;
             int night=o.DarkStudio?1:0;

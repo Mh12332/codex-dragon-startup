@@ -10,7 +10,7 @@ sealed partial class StudioPreview
     bool headerBright;
 
     void PaintHeader(DrawingContext d,Rect chat,Color paper){
-        bool bright=.213*paper.R+.715*paper.G+.072*paper.B>140;
+        bool bright=CrownArt.OnLight(paper);
         if(headerDrawing==null || chat.Width!=headerWidth || headerStyle!=Value.Crown ||
            headerHue!=Value.CrownHue || bright!=headerBright){
             headerDrawing=HeaderArt(chat.Width,Value.Crown,Value.CrownHue,bright);
@@ -20,7 +20,8 @@ sealed partial class StudioPreview
         d.PushOpacity(Math.Min(1,Value.Light*.01));
         d.DrawDrawing(headerDrawing);
         string stamp=Value.HeaderMotif??Value.Motif;
-        if(stamp!="classic"&&ChatDecorated&&chat.Width>=420){
+        bool sharedPair=Value.Crown=="syzygy"&&stamp=="duet";
+        if(stamp!="classic"&&!sharedPair&&ChatDecorated&&chat.Width>=420){
             var colors=HeaderColors.Palette(Value.CrownHue,bright);
             var stroke=new SolidColorBrush(colors.Tint);
             var metal=new SolidColorBrush(colors.Metal);
@@ -33,7 +34,7 @@ sealed partial class StudioPreview
     // drawn at full strength so the intensity slider only changes compositing.
     internal static DrawingGroup HeaderArt(double w,string style,string hue,bool bright){
         var drawing=new DrawingGroup();
-        if(w>0 && !double.IsInfinity(w) && (style=="aurora"||style=="lunar"||style=="line")){
+        if(w>0 && !double.IsInfinity(w) && (style=="aurora"||style=="lunar"||style=="line"||style=="syzygy")){
             using(var d=drawing.Open())DrawHeader(d,w,style,hue,bright);
         }
         drawing.Freeze();
@@ -58,6 +59,7 @@ sealed partial class StudioPreview
                 case "lagoon":return bright?new HeaderColors(0x146F6A,0x187578,0x27634C):new HeaderColors(0x299E94,0x64D7CD,0xB2F8DC);
                 case "ember":return bright?new HeaderColors(0xA9461C,0xAE5731,0x875511):new HeaderColors(0xD96B3A,0xFFAB5F,0xFFE89F);
                 case "frost":return bright?new HeaderColors(0x4059A3,0x38699F,0x394F85):new HeaderColors(0x748FE4,0x99CAFF,0xE0F5FF);
+                case "duet":return bright?new HeaderColors(0x5D419B,0xB83124,0x8D5014):new HeaderColors(0xC4B1F4,0xFF7054,0xFFE081);
                 default:return bright?new HeaderColors(0x7956D3,0xBC608D,0x9D5B20):new HeaderColors(0x8A70EA,0xF7B998,0xFFE3AC);
             }
         }
@@ -90,11 +92,45 @@ sealed partial class StudioPreview
         d.DrawGeometry(null,new Pen(brush,thickness),path);
         d.Pop();
     }
+    static void DuetHeader(DrawingContext d,double w,double edge,HeaderColors colors){
+        double x=Math.Floor(w*.62+.5);
+        var rails=new LinearGradientBrush{MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(),EndPoint=new Point(w,0)};
+        rails.GradientStops.Add(Stop(colors.Tint,0,0));
+        rails.GradientStops.Add(Stop(colors.Tint,.7,.22));
+        rails.GradientStops.Add(Stop(colors.Tint,.94,.55));
+        rails.GradientStops.Add(Stop(colors.Metal,.8,.62));
+        rails.GradientStops.Add(Stop(colors.Second,.94,.69));
+        rails.GradientStops.Add(Stop(colors.Second,0,1));
+        var rule=new Pen(rails,.98);
+        if(w<420){
+            d.DrawLine(rule,new Point(0,edge),new Point(w,edge));
+            return;
+        }
+        // Leave a clear gap for the seal. Keep the drawing below the text,
+        // with a narrow guide on compact widths rather than a second crest.
+        d.DrawLine(rule,new Point(0,edge),new Point(x-16,edge));
+        d.DrawLine(rule,new Point(x+16,edge),new Point(w,edge));
+        HeaderRibbon(d,rails,.68,.9,new Point(w*.12,edge+1),new Point(w*.34,edge-6),
+            new Point(x-94,edge-10),new Point(x-17,edge-4));
+        HeaderRibbon(d,rails,.72,.9,new Point(x+17,edge-4),new Point(x+60,edge-10),
+            new Point(w*.86,edge-7),new Point(w*.96,edge+1));
+        var accent=new SolidColorBrush(colors.Metal);
+        var tick=new Pen(accent,.94);
+        for(int i=0;i<6;i++)for(int side=-1;side<=1;side+=2){
+            double at=x+side*(23+5*i);
+            d.DrawLine(tick,new Point(at,edge),new Point(at,edge-(i%3==0?3.8:1.8)));
+        }
+        HeaderSpark(d,x-67,edge-6,2.9,colors.Tint,.87);
+        HeaderSpark(d,x+67,edge-7,2.9,colors.Second,.87);
+        StudioMotifs.Mark(d,"duet",new Point(x,edge-2.5),14,
+            new SolidColorBrush(colors.Tint),new SolidColorBrush(colors.Second));
+    }
     static void DrawHeader(DrawingContext d,double w,string style,string hue,bool bright){
         const double h=46,edge=h-1.5;
         bool lunar=style=="lunar",accent=style!="line";
         double offset=lunar?.62:.70,x=Math.Floor(w*offset+.5);
         var colors=HeaderColors.Palette(hue,bright);
+        if(style=="syzygy"){DuetHeader(d,w,edge,colors);return;}
         Color tint=colors.Tint,second=colors.Second,metal=colors.Metal;
         if(accent){
             var band=new Rect(0,0,w,h);

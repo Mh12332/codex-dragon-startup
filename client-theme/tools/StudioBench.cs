@@ -88,6 +88,7 @@ static class StudioBench
         int[] pages={1,2,3,4,7,8,9,10,0};
         Measure("warm pages",pages.Length,i=>dialog.Build(pages[i]),dialog,frame);
         Measure("pages",pages.Length*4,i=>dialog.Build(pages[i%pages.Length]),dialog,frame);
+        dialog.SelectCollection("奇遇放映");
         string[] labels={"云端列车","星期五下班","BUG 捕获计划","深夜便利店"};
         Measure("cards",16,i=>{
             var b=FindButton((DependencyObject)dialog.Content,labels[i%4]);

@@ -14,7 +14,10 @@ using Microsoft.Win32;
 sealed partial class DragonStudio:Window
 {
     readonly ChatWallpaper store;
-    readonly Opt initial;
+    Opt initial;
+    internal Action<Opt> ApplySaved;
+    bool saving, retryApply;
+    string pendingPaletteToken;
     readonly bool showcase,offline;
     Opt o;
     public Opt Result {get;private set;}
@@ -23,8 +26,8 @@ sealed partial class DragonStudio:Window
     internal Func<IntPtr,bool> SkipIntro;
     internal Func<bool,string> TrayCheck;
     bool skipKeyHeld;
-    readonly string[] titles={"主题总览","聊天壁纸","侧边栏","顶栏设计","片头与声音","启动设置","诊断与维护","客户端配色","聊天设计","主题管家","自由搭配"};
-    readonly string[] icons={"\uE8A9","\uEB9F","\uE700","\uE706","\uE768","\uE7E8","\uE9D9","\uE790","\uE8BD","\uE823","\uE771"};
+    readonly string[] titles={"主题总览","聊天壁纸","侧边栏","顶栏设计","片头与声音","启动设置","诊断与维护","客户端配色","聊天设计","主题管家","自由搭配","优化中心"};
+    readonly string[] icons={"\uE8A9","\uEB9F","\uE700","\uE706","\uE768","\uE7E8","\uE9D9","\uE790","\uE8BD","\uE823","\uE771","\uE9D2"};
     readonly ClientColors colors;
     bool darkPreview;
     TextBlock state;
@@ -40,11 +43,13 @@ sealed partial class DragonStudio:Window
     public DragonStudio(ChatWallpaper store,Opt value,Func<string> status,Action<IntPtr,Opt> play,ClientColors palette=null,bool showcase=false,bool offline=false)
     {
         this.showcase=showcase;this.offline=offline;sampleSize=showcase?1:0;
-        this.store=store;this.status=status;this.play=play;initial=value;o=Copy(value);
+        this.store=store;this.status=status;this.play=play;initial=Copy(value);o=Copy(value);
+        colors=palette??ClientColors.ForDesktop();
+        if(showcase&&colors.Mode=="system")darkPreview=o.DarkStudio;
+        else SyncMode();
+        initial.DarkStudio=o.DarkStudio;
         RememberSelection(value);
         collection=InitialCollection();
-        colors=palette??new ClientColors(ClientColors.ConfigFile());
-        darkPreview=colors.Mode=="dark" || (colors.Mode=="system" && o.DarkStudio);
         Title=showcase?"Codex Dragon  ·  体验模式":"Codex Dragon  ·  外观中心"; FontFamily=new FontFamily("Microsoft YaHei UI");FontSize=13;
         Width=Math.Min(1190,SystemParameters.WorkArea.Width);Height=Math.Min(762,SystemParameters.WorkArea.Height);
         MinWidth=Math.Min(875,Width);MinHeight=Math.Min(550,Height);
@@ -53,19 +58,24 @@ sealed partial class DragonStudio:Window
         Resources.Add(typeof(Button),XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
         <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
         <Grid><Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='8' Padding='{TemplateBinding Padding}'><ContentPresenter VerticalAlignment='{TemplateBinding VerticalContentAlignment}' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}'/></Border>
-        <Border Name='Ring' IsHitTestVisible='False' CornerRadius='8' BorderBrush='Transparent' BorderThickness='1'/></Grid>
+        <Border Name='Ring' IsHitTestVisible='False' CornerRadius='8' BorderBrush='Transparent' BorderThickness='1'>
+        <Border Name='Inset' CornerRadius='6' BorderThickness='1'/></Border></Grid>
         <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Ring' Property='Background' Value='#135F56BD'/><Setter TargetName='Ring' Property='BorderBrush' Value='#507970DE'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource FocusRing}'/><Setter TargetName='Ring' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Ring' Property='BorderBrush' Value='{DynamicResource FocusRing}'/><Setter TargetName='Ring' Property='BorderThickness' Value='2'/>
+        <Setter TargetName='Inset' Property='BorderBrush' Value='{DynamicResource FocusInset}'/></Trigger>
         <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.58'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.62'/></Trigger></ControlTemplate.Triggers>
         </ControlTemplate></Setter.Value></Setter></Style>"));
         Resources.Add(typeof(CheckBox),XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='CheckBox'>
         <Setter Property='Cursor' Value='Hand'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
         <DockPanel Background='Transparent'><Border Name='Rail' Background='{DynamicResource TrackOff}' Width='36' Height='21' CornerRadius='11' Margin='0,0,9,0'>
-        <Ellipse Name='Thumb' Fill='White' Width='15' Height='15' Margin='3' HorizontalAlignment='Left'/></Border>
+        <Grid><Ellipse Name='Thumb' Fill='White' Width='15' Height='15' Margin='3' HorizontalAlignment='Left'/>
+        <Border Name='Focus' IsHitTestVisible='False' Margin='-3' BorderThickness='2' CornerRadius='14'/></Grid></Border>
         <ContentPresenter VerticalAlignment='Center'/></DockPanel>
         <ControlTemplate.Triggers><Trigger Property='IsChecked' Value='True'><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/>
-        <Setter TargetName='Rail' Property='Background' Value='{DynamicResource TrackOn}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"));
+        <Setter TargetName='Rail' Property='Background' Value='{DynamicResource TrackOn}'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Focus' Property='BorderBrush' Value='{DynamicResource FocusRing}'/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"));
         Resources.Add(typeof(Slider),XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Slider'>
         <Setter Property='Height' Value='20'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>
         <Grid><Border Height='5' CornerRadius='3' Background='{DynamicResource TrackWell}'/>
@@ -73,7 +83,9 @@ sealed partial class DragonStudio:Window
         <Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge'><RepeatButton.Template><ControlTemplate><Border Height='5' Background='{DynamicResource TrackOn}' CornerRadius='3'/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
         <Track.Thumb><Thumb Width='16' Height='16' Cursor='Hand'><Thumb.Template><ControlTemplate><Ellipse Stroke='{DynamicResource TrackOn}' StrokeThickness='3' Fill='White'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
         <Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Opacity='0'/></Track.IncreaseRepeatButton>
-        </Track></Grid></ControlTemplate></Setter.Value></Setter></Style>"));
+        </Track><Border Name='Focus' IsHitTestVisible='False' Margin='-3,-2' BorderThickness='2' CornerRadius='8'/></Grid>
+        <ControlTemplate.Triggers><Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Focus' Property='BorderBrush' Value='{DynamicResource FocusRing}'/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter></Style>"));
         Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar),XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ScrollBar'>
         <Setter Property='Width' Value='11'/><Setter Property='Background' Value='Transparent'/>
         <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>
@@ -99,11 +111,16 @@ sealed partial class DragonStudio:Window
             Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
         }
         SourceInitialized+=delegate{FrameTheme();};
+        Activated+=delegate{preview.SetPreviewFocus(true);};
+        Deactivated+=delegate{preview.SetPreviewFocus(false);};
         Closed+=delegate{preview.StopMovie();preview.StopFlash();};
         StateChanged+=delegate{if(WindowState==WindowState.Minimized){preview.StopMovie();UpdateMovieButton();}};
         PreviewKeyUp+=delegate(object sender,KeyEventArgs e){if(e.Key==Key.Escape)skipKeyHeld=false;};
         PreviewKeyDown+=delegate(object s,KeyEventArgs e){
             if(libraryBusy){e.Handled=true;return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.J){
+                e.Handled=true;if(!e.IsRepeat&&!comparing)OpenPair();return;
+            }
             if(browseCrown && (e.Key==Key.Escape||e.Key==Key.F11)){
                 e.Handled=true;if(!e.IsRepeat)ToggleCrownBoard();return;
             }
@@ -114,6 +131,9 @@ sealed partial class DragonStudio:Window
                 }
             }
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.D0){e.Handled=true;Build(9);return;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){
+                e.Handled=true;if(!e.IsRepeat)Build(OptimizePage);return;
+            }
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key>=Key.D1 && e.Key<=Key.D9){
                 int i=e.Key-Key.D1;
                 e.Handled=true;Build(shortcuts[i]);return;
@@ -126,8 +146,8 @@ sealed partial class DragonStudio:Window
             }
         };
         Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs args) {
-            if(libraryBusy){args.Cancel=true;return;}
-            if(!showcase && Result==null && Dirty && !ConfirmStudio("放弃本次修改？","未保存的外观、配色、托盘设置和轮换计划将丢失。已存入「我的主题」的副本会保留。","放弃修改","继续编辑"))
+            if(libraryBusy||saving){args.Cancel=true;return;}
+            if(!showcase && Dirty && !ConfirmStudio("放弃本次修改？","未保存的外观、配色、托盘设置和轮换计划将丢失。已存入「我的主题」的副本会保留。","放弃修改","继续编辑"))
                 args.Cancel=true;
         };
         if(!showcase)InstallDrop();
@@ -148,28 +168,71 @@ sealed partial class DragonStudio:Window
     }
     bool ThemeChanged {get{return !o.SameAs(initial,false);}}
     bool TaskSettingsChanged {get{return o.TaskOverview!=initial.TaskOverview || o.TaskAlerts!=initial.TaskAlerts;}}
-    bool VisualChanges {get{return colors.Dirty || ThemeChanged;}}
+    bool LookSettingsChanged {get{return !o.SameLocalLook(initial);}}
+    bool VisualChanges {get{return colors.Dirty || ThemeChanged || LookSettingsChanged;}}
     bool Dirty {get{return VisualChanges || TaskSettingsChanged || ChangedReference || AutomationDirty;}}
     void Commit(){
-        if(showcase)return;
-        if(libraryBusy||comparing)return;
+        if(showcase||libraryBusy||comparing||saving)return;
+        saving=true;
+        try{SaveAndContinue();}
+        finally{saving=false;}
+    }
+    void SaveAndContinue(){
         bool appearance=ThemeChanged||ChangedReference||store.RecoveryPending||AutomationDirty;
         o.LibraryId=CurrentLibraryId;
-        if(appearance||TaskSettingsChanged)store.EnsureCurrent();
-        if(colors.Dirty){colors.Save();ColorsSaved=true;}
+        bool writing=appearance||TaskSettingsChanged||LookSettingsChanged;
+        if(writing)store.EnsureCurrent();
+        string before=store.RecoveryPending?null:store.RevisionStamp;
+        // A successful palette write can precede a locked wallpaper file.
+        // Carry its undo token only through that retry, never to a new edit.
+        ColorsSaved=pendingPaletteToken!=null;
+        if(colors.Dirty){
+            string prior=colors.CommittedUndoToken;
+            CommitClientColors();
+            if(prior!=colors.CommittedUndoToken)pendingPaletteToken=colors.CommittedUndoToken;
+        }
         try {
             if(appearance)SaveAutomation();
             else {
                 // Tray preferences must not rewrite theme visits or history.
                 o.LocalPlan=initial.LocalPlan;
-                if(TaskSettingsChanged)store.Save(o);
+                if(writing)store.Save(o);
             }
         }
         catch(Exception e) {
-            if(ColorsSaved)throw new IOException("Codex 配色已保存，龙娘设置未保存。"+e.Message,e);
+            if(ColorsSaved){
+                if(pendingPaletteToken!=null)store.RecordRevision(null,pendingPaletteToken);
+                throw new IOException("Codex 外观已保存，龙娘设置未保存。可在客户端配色中恢复上次配色。"+e.Message,e);
+            }
             throw;
         }
-        Result=o;Close();
+        if(writing||pendingPaletteToken!=null)store.RecordRevision(writing?before:null,pendingPaletteToken);
+        pendingPaletteToken=null;
+        // Save normalizes paths and writes the packed history. Rebind to that
+        // exact baseline, keeping the live tray independent of the next draft.
+        Result=Copy(o);
+        initial=Copy(o);
+        RememberSelection(o);
+        string project=projectSelection;
+        ResetAutomation();
+        projectSelection=project;
+        retryApply=false;
+        try{
+            if(ApplySaved!=null)ApplySaved(Copy(o));
+            LibraryRulesRemoved=false;
+        }
+        catch(Exception e){
+            retryApply=true;
+            throw new IOException("设置已保存，托盘应用失败。请再次点击保存重试。"+e.Message,e);
+        }
+        finally{
+            // Keep the active result page, search selection and scroll position
+            // intact. Other pages can have controls bound to the previous plan.
+            if(page==0&&!expanded&&Searching){UpdateSelection();Refresh();}
+            else Build(page);
+        }
+        LibraryStatus(offline?"已保存 · 退出旧托盘后从新版启动生效":
+            ColorsSaved?"已保存并同步配色 · 可继续调整":"已保存并应用 · 可继续调整");
     }
     Opt Copy(Opt v){return v.Copy();}
     // Loading an appearance cannot opt this computer into session monitoring
@@ -177,6 +240,8 @@ sealed partial class DragonStudio:Window
     Opt WithLocalTaskOptions(Opt value){
         value.TaskOverview=o.TaskOverview;
         value.TaskAlerts=o.TaskAlerts;
+        value.LocalFrom(o);
+        value.DarkStudio=o.DarkStudio;
         return value;
     }
     TextBlock Text(string s,double size=13,bool quiet=false){
@@ -247,7 +312,8 @@ sealed partial class DragonStudio:Window
         SyncRail();
         bool changed=VisualChanges;
         if(!changed)comparing=false;
-        preview.Value=comparing?initial:o;preview.Palette=comparing?baseline:colors;
+        preview.Value=DisplayedLook();preview.Palette=comparing?baseline:colors;
+        preview.Dark=PreviewDark;
         preview.IsHitTestVisible=allowDrag&&!comparing;
         UpdateSceneCaption();
         preview.InvalidateVisual();
@@ -257,17 +323,20 @@ sealed partial class DragonStudio:Window
             compareButton.Background=comparing?tint:soft;compareButton.Foreground=comparing?link:ink;
         }
         if(collectButton!=null)collectButton.IsEnabled=!comparing;
-        undo.IsEnabled=changed||TaskSettingsChanged||ChangedReference||AutomationDirty;save.IsEnabled=!comparing&&!showcase&&(undo.IsEnabled||store.RecoveryPending);
+        if(nightToggle!=null)nightToggle.IsEnabled=!comparing;
+        if(inspector!=null)inspector.IsEnabled=!comparing;
+        undo.IsEnabled=changed||TaskSettingsChanged||ChangedReference||AutomationDirty;save.IsEnabled=!comparing&&!showcase&&(undo.IsEnabled||store.RecoveryPending||retryApply);
         UpdateMovieButton();
         UpdateContrast();
         SyncCrown();
-        state.Text=showcase?status():store.RecoveryPending?"配置曾损坏，保存将保留损坏原件":colors.Dirty?"待保存 · 将同步修改 Codex 的个性化配色":(changed||AutomationDirty)?"有未保存的修改":status().Split('\n')[0];
+        state.Text=showcase?status():store.RecoveryPending?"配置曾损坏，保存将保留损坏原件":colors.Dirty?PendingAppearance:(changed||AutomationDirty)?"有未保存的修改":status().Split('\n')[0];
         if(!changed&&ChangedReference&&!store.RecoveryPending)state.Text=CurrentLibraryId==null?
             "外观相同，保存后将取消与主题副本的关联。":"外观相同，保存后将记住所选主题名称。";
         if(!changed&&TaskSettingsChanged&&!store.RecoveryPending&&!showcase)state.Text=AutomationDirty||ChangedReference?
             "有未保存的修改":"托盘设置已修改，保存后生效。";
         if(offline&&(changed||TaskSettingsChanged)&&!colors.Dirty)state.Text="保存后完全退出旧托盘和 Codex，再从新版启动。";
         if(comparing)state.Text="正在查看原样，返回修改后可继续编辑。";
+        RefreshLive();
         state.ToolTip=state.Text;
         state.Foreground=changed||TaskSettingsChanged?link:muted;
         if(stats==null)return;
@@ -297,6 +366,8 @@ sealed partial class DragonStudio:Window
     }
     internal static void ApplyPreset(Opt o,string preset,string originalIntro){
         int art=Array.IndexOf(galleryKeys,preset);
+        o.StillWallpaper=false;
+        o.DuoFrame=preset=="lunasol";
         o.PortraitFrame=art>=CharacterStart;
         o.Motif="classic";o.PortraitScale=100;
         o.HeaderMotif=o.NavigationMotif=o.ComposerMotif=o.MessageMotif=null;
@@ -358,7 +429,15 @@ sealed partial class DragonStudio:Window
             if(preset=="astra"){
                 o.Image=DragonContext.AstraPath;o.Blur=0;o.CropY=0;o.SidebarMode="orbit";o.OrbitOpacity=62;
                 o.Strength=48;o.Reading=55;o.ReadWidth=52;
+            }else if(preset=="lunasol"){
+                o.Image=DragonContext.LunaSolPath;
+                o.Strength=68;o.Reading=79;o.ReadWidth=48;o.Frost=94;
+                o.Blur=0;o.CropY=32;o.FadeMode="auto";o.FadeColor="#FFAB20";
+                o.Crown="syzygy";o.CrownHue="duet";o.Motif="duet";o.Light=58;
+                o.WorkspaceStyle="full";o.StyleMessages=o.StyleComposer=o.StyleNavigation=true;
+                o.FocusFade=true;o.DecorIntensity=86;
             }
+            FollowPresetSidebar(o,preset);
         }
     }
     void ResetVisual(string preset){
@@ -370,6 +449,7 @@ sealed partial class DragonStudio:Window
         string old=o.Image;
         activeLibraryId=null;selectedSnapshot=null;
         o=next;
+        o.LibraryId=null;
         if(ThemeFile.SameAsset(old??DragonContext.StillPath,o.Image??DragonContext.StillPath))o.Image=old;
         else if(ThemeFile.SameAsset(initial.Image??DragonContext.StillPath,o.Image??DragonContext.StillPath))o.Image=initial.Image;
         comparing=false;
@@ -383,7 +463,9 @@ sealed partial class DragonStudio:Window
     string SelectedTheme(){
         if(IsNativePreset(o))return "native";
         if(!o.Enabled||o.NativeLaunch)return "";
+        int known=o.FollowSidebar?CoverIndexFor(o):-1;
         foreach(string name in galleryKeys){
+            if(known>=0&&galleryKeys[known]!=name)continue;
             var expected=Copy(o);
             ApplyPreset(expected,name,initial.IntroMode);
             if(name=="astra"&&o.Strength==40&&o.Reading==68&&o.ReadWidth==58){
@@ -411,7 +493,7 @@ sealed partial class DragonStudio:Window
         page=index;
         FrameLayout(index,offset);
         allowDrag=preview.IsHitTestVisible;
-        if(expanded||browseCrown){
+        if(expanded||browseCrown||page==OptimizePage){
             // The inspector is hidden while comparing the full workspace.
         } else if(page==0){
             RefreshGallery();
@@ -426,6 +508,7 @@ sealed partial class DragonStudio:Window
         } else if(page==1){
             Flag("聊天壁纸",o.Enabled,v=>o.Enabled=v,true);
             if(o.Enabled){
+            AddPairButton();
             if(o.NativeLaunch)Note("已强制使用原生入口。请在「启动设置」中关闭该选项以使用壁纸。");
             Range("正文阅读保护",o.Reading,0,100,v=>o.Reading=v);
             Range("保护区域宽度",o.ReadWidth,30,90,v=>o.ReadWidth=v);
@@ -433,7 +516,7 @@ sealed partial class DragonStudio:Window
             }else Note("打开后可选择壁纸、调整构图和阅读保护。");
         } else if(page==2){
             if(o.NativeLaunch)Note("当前使用官方入口。请先在启动设置关闭此选项，再从龙娘版重新启动客户端。");
-            Pick("固定侧栏","原生|全景共享|独立壁纸|紫瞳插画|星轨观测仪","off|shared|independent|art|orbit",o.SidebarMode,v=>o.SidebarMode=v);
+            SidebarFilmShelf();
             if(o.SidebarMode=="shared"||o.SidebarMode=="independent")Range("侧栏柔化",o.Frost,0,100,v=>o.Frost=v);
             if(o.SidebarMode=="orbit"){
                 Range("星轨可见度",o.OrbitOpacity,10,100,v=>o.OrbitOpacity=v);
@@ -444,36 +527,29 @@ sealed partial class DragonStudio:Window
                 Range("插画可见度",o.ArtOpacity,10,85,v=>o.ArtOpacity=v);
                 Range("紫瞳特写",o.ArtScale,120,250,v=>o.ArtScale=v);
             }
-            if(o.SidebarMode=="independent"){Flag("显示独立壁纸",o.Sidebar.Enabled,v=>o.Sidebar.Enabled=v,true);if(o.Sidebar.Enabled)Picture(o.Sidebar);}
+            if(o.SidebarMode=="independent"){Flag("显示独立壁纸",o.Sidebar.Enabled,v=>{o.FollowSidebar=false;o.Sidebar.Enabled=v;},true);if(o.Sidebar.Enabled)Picture(o.Sidebar);}
             if(o.SidebarMode=="shared"&&!o.Enabled)Note("启用聊天壁纸后才能使用全景共享。");
             Note("悬浮侧栏保留纯净磨砂效果。");
         } else if(page==3){
             CrownSettings();
         } else if(page==4){
-            Pick("启动片头","Astra 6.3 · 电影版|日常短片头|静态淡出|关闭","full|short|still|off",o.IntroMode,v=>{
-                o.IntroMode=v;
-                o.IntroBeforeNative=o.NativeLaunch&&v=="off"?"off":null;
-            });
+            Pick("启动片头",String.Join("|",IntroFilms.Labels),String.Join("|",IntroFilms.Keys),
+                IntroFilms.Choice(o),v=>IntroFilms.Choose(o,v));
             if(o.IntroMode=="full"){
-                Note("First Light  ·  11.5 秒  ·  英文配音。按 Esc 跳过。");
-                Flag("短时间内再启动时缩短片头",o.ShortenRepeats,v=>{
-                    o.ShortenRepeats=v;
-                    if(v && o.RepeatMinutes<1)o.RepeatMinutes=10;
-                },true);
-                if(o.ShortenRepeats)Range("距上次完整播放",o.RepeatMinutes,1,60,v=>o.RepeatMinutes=v," 分钟");
-                else Note("完整播放，离开工作区后 12 秒内可续播。");
+                Note((o.FirstLight?"First Light":"Genesis III")+"  ·  11.5 秒  ·  英文配音。按 Esc 跳过。");
+                if(!IntroFilms.Available(o.FirstLight))Note("影片或分轨缺失，请完整解压运行包。");
+                else if(!SystemParameters.ClientAreaAnimation)Note("系统已关闭动画，当前使用静帧并静音。");
+                else Note("每次播放完整片头，离开工作区后 12 秒内可续播。");
                 Pick("音轨","全部|音乐与音效|静音","all|music|mute",o.AudioMode,v=>o.AudioMode=v);
                 if(o.AudioMode!="mute"){
                     Range("背景音乐",o.Music,0,100,v=>o.Music=v);
                     if(o.AudioMode=="all")Range("角色声音",o.Voice,0,100,v=>o.Voice=v);
                     Range("电影音效",o.Effects,0,100,v=>o.Effects=v);
                 }
-            }else if(o.IntroMode!="off"){
-                Flag("用当前主题插画开场",o.ThemeIntro,v=>o.ThemeIntro=v);
-                Note("日常和静态片头保持安静。视频壁纸使用原版静帧。");
             }else {
-                Note("启动片头已关闭。「预览」只播放一次。");
-                Row(Btn("恢复电影片头",()=>{o.IntroMode="full";o.IntroBeforeNative=null;Build(4);}));
+                if(o.RemovedIntroMode)Note("旧版短片与静态选项已移除，启动片头已关闭。可重新选择一部影片。");
+                Note("启动时不播放。「预览」仅播放一次《"+IntroFilms.Title(o.FirstLight)+"》。");
+                Row(Btn("恢复电影片头",()=>{IntroFilms.Choose(o,o.FirstLight?"firstlight":"full");Build(4);}));
             }
         } else if(page==5){
             Heading("启动偏好");
@@ -507,8 +583,9 @@ sealed partial class DragonStudio:Window
             }
             Note(VideoIntro.LastStats);
             Heading("运行状态");
+            Row(CommandButton("\uE9D2","优化中心",()=>Build(OptimizePage)),CommandButton("\uE73E","主题体检",OpenThemeHealth));
             using(var process=System.Diagnostics.Process.GetCurrentProcess())Note("工作集 "+(process.WorkingSet64/1048576)+" MB   ·   WPF 渲染等级 "+(RenderCapability.Tier>>16)+" / 2");
-            Note(File.Exists(DragonContext.IntroPath)&&File.Exists(DragonContext.PortraitPath)&&File.Exists(DragonContext.StillPath)?"片头画面文件齐全":"片头素材缺失");
+            Note(IntroFilms.Available(false)&&IntroFilms.Available(true)&&File.Exists(DragonContext.PortraitPath)&&File.Exists(DragonContext.StillPath)?"两部片头与分轨齐全":"片头素材缺失");
             var live=store.ReadMetrics();
             if(!showcase&&live.PaintCount>0)Note("最近页面布局 "+live.ChatWidth+" × "+live.ChatHeight+"   ·   "+live.RenderMs+" ms   ·   已同步 "+live.PaintCount+" 次");
             Note(DragonFinish.Economy(o)?"节能中，保留静态插画。":"精细模式，窗口隐藏时暂停动效。");
@@ -541,22 +618,38 @@ sealed partial class DragonStudio:Window
             if(RestoreFocus(VisualTreeHelper.GetChild(item,i),name))return true;
         return false;
     }
+    void SetArtwork(Pic pic,string file,bool duo=false){
+        if(file!=null)ThemeFile.Validate(file);
+        pic.Image=file;
+        if(pic==o){
+            o.PortraitFrame=false;o.DuoFrame=duo;o.StillWallpaper=false;
+            if(o.FollowSidebar)FollowPresetSidebar(o,ThemeTones.Identify(file));
+        }else o.FollowSidebar=false;
+        if(ThemeFile.IsMovie(file)){
+            pic.Blur=0;pic.Zoom=100;pic.CropX=50;pic.CropY=duo?32:0;pic.Contain=false;
+        }
+        Build(page);
+    }
     void Picture(Pic pic){
         Heading("壁纸与构图");
-        Row(Btn(pic==o?"选择壁纸":"选择图片",()=>{
-            var dlg=new OpenFileDialog{Filter=pic==o?"壁纸|*.png;*.jpg;*.jpeg;*.mp4|动态壁纸（带 JPEG 封面的 H.264）|*.mp4":"图片|*.png;*.jpg;*.jpeg"};
-            if(dlg.ShowDialog(this)==true){ThemeFile.Validate(dlg.FileName);if(pic==o)o.PortraitFrame=false;pic.Image=dlg.FileName;if(ThemeFile.IsMovie(pic.Image))pic.Blur=0;Build(page);}
-        }),Btn("紫瞳",()=>{if(pic==o)o.PortraitFrame=false;pic.Image=null;Build(page);}),Btn("原画",()=>{if(pic==o)o.PortraitFrame=false;pic.Image=DragonContext.PortraitPath;Build(page);}));
-        var astra=DragonContext.AstraPath;
-        if(pic==o && File.Exists(astra))Row(Btn("星轨 · 动态壁纸",()=>{
-            ThemeFile.Validate(astra);
-            o.PortraitFrame=false;pic.Image=astra;pic.Blur=0;pic.Zoom=100;pic.CropX=50;pic.CropY=0;pic.Contain=false;
-            Build(page);
-        }));
-        if(pic==o && ThemeFile.IsMovie(pic.Image))Note("点击「播放壁纸」可静音预览，聊天区自动循环。");
-        var filename=Text(Path.GetFileName(pic.Image??DragonContext.StillPath),12,true);
+        Row(Btn("选择壁纸",()=>{
+            var dlg=new OpenFileDialog{Filter="壁纸|*.png;*.jpg;*.jpeg;*.mp4|动态壁纸（带 JPEG 封面的 H.264）|*.mp4|图片|*.png;*.jpg;*.jpeg"};
+            if(dlg.ShowDialog(this)==true)SetArtwork(pic,dlg.FileName);
+        }),Btn("紫瞳",()=>SetArtwork(pic,null)),Btn("原画",()=>SetArtwork(pic,DragonContext.PortraitPath)));
+        if(pic==o){
+            var astra=Btn("星轨 · 动态壁纸",()=>SetArtwork(pic,DragonContext.AstraPath));
+            var duo=Btn("日月背靠背",()=>SetArtwork(pic,DragonContext.LunaSolPath,true));
+            astra.IsEnabled=File.Exists(DragonContext.AstraPath);
+            duo.IsEnabled=File.Exists(DragonContext.LunaSolPath);
+            astra.ToolTip="只换壁纸 · Astra · 16 秒";
+            duo.ToolTip="只换壁纸 · Luna 与 Sol · 8 秒。整套搭配见主题总览。";
+            Row(duo,astra);
+        }
+        string originalName=Path.GetFileName(pic.Image??DragonContext.StillPath);
+        int film=pic==o?-1:SidebarFilmIndex(pic.Image);
+        var filename=Text(film>=0?sideNames[film]+"  ·  12 秒":originalName,12,true);
         filename.TextWrapping=TextWrapping.NoWrap;filename.TextTrimming=TextTrimming.CharacterEllipsis;
-        filename.ToolTip=filename.Text;settings.Children.Add(filename);
+        filename.ToolTip=originalName;settings.Children.Add(filename);
         Range("可见度",pic.Strength,0,100,v=>pic.Strength=v);
         Range("模糊",pic.Blur,0,16,v=>pic.Blur=v," px");
         if(pic==o)PortraitChoices();
@@ -565,13 +658,13 @@ sealed partial class DragonStudio:Window
             Range("缩放",pic.Zoom,100,250,v=>pic.Zoom=v);
             Range("横向位置",pic.CropX,0,100,v=>pic.CropX=v);
             Range("纵向位置",pic.CropY,0,100,v=>pic.CropY=v);
-            if(o.SidebarMode!="shared")Flag("完整显示图片",pic.Contain,v=>pic.Contain=v);
+            if(o.SidebarMode!="shared"&&(pic!=o||!o.DuoFrame))Flag("完整显示图片",pic.Contain,v=>pic.Contain=v);
         }
         Pick("边缘颜色","跟随客户端|自动取色|自定义","native|auto|custom",pic.FadeMode,v=>pic.FadeMode=v);
         if(pic.FadeMode=="custom")Row(Btn(pic.FadeColor,()=>{using(var picker=new System.Windows.Forms.ColorDialog()){
             picker.Color=System.Drawing.ColorTranslator.FromHtml(pic.FadeColor);
             if(picker.ShowDialog()==System.Windows.Forms.DialogResult.OK){pic.FadeColor=String.Format("#{0:X2}{1:X2}{2:X2}",picker.Color.R,picker.Color.G,picker.Color.B);Build(page);}
         }}));
-        Row(Btn("构图复位",()=>{if(pic==o)o.PortraitFrame=false;pic.CropX=pic.CropY=50;pic.Zoom=100;Build(page);}));
+        Row(Btn("构图复位",()=>{if(pic==o){o.PortraitFrame=false;o.DuoFrame=false;}pic.CropX=pic.CropY=50;pic.Zoom=100;Build(page);}));
     }
 }

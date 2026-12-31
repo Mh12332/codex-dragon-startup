@@ -15,6 +15,28 @@
         const gleam='<path id="gleam" d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9" fill="'+gilt+'"/>';
         let defs,plate;
         switch(motif){
+        case "duet": {
+            // Match the print also when this motif is used with a separate
+            // right-aligned illustration. A single cached plate, no timer.
+            defs='<pattern id="screen" width="14" height="14" patternUnits="userSpaceOnUse">'+
+                '<circle cx="3" cy="3" r="1.8" fill="'+glow+'"/><circle cx="10" cy="10" r="2.3" fill="'+glow+'"/></pattern>';
+            const ruler=Array.from({length:25},(_,i)=>'<path d="M60 0H'+(i%3?68:82)+
+                '" stroke="'+(i%3?gilt:glow)+'" stroke-width="2" transform="rotate('+((i-12)*10)+')"/>').join("");
+            plate='<g fill="none" stroke="'+iris+'" stroke-width="1.8">'+
+                '<path opacity=".72" d="M-24 357C89 406 238 375 279 231C298 165 291 112 265 55M-17 388Q103 445 208 371"/>'+
+                '<path stroke-dasharray="2 8" d="M-42 169C92 22 250 94 246 222M1 365C152 420 255 273 278 228"/>'+
+                '<circle cx="76" cy="235" r="75"/><circle cx="76" cy="235" r="83" stroke-dasharray="2 9"/>'+
+                '<path fill="'+iris+'" d="M86 171C-18 176-10 305 88 299C34 270 35 206 86 171Z"/>'+
+                '<path stroke="'+gilt+'" d="M61 182Q-10 235 64 291M5 184Q19 164 40 156M27 309Q56 327 83 324"/>'+
+                '<g transform="translate(177 216)">'+ruler+
+                '<circle r="56" fill="'+glow+'" fill-opacity=".30" stroke="'+glow+'"/>'+
+                '<circle r="51" stroke="'+gilt+'"/><circle r="45" stroke="none" fill="url(#screen)"/>'+
+                '<path stroke="'+gilt+'" stroke-width="3" d="M-42-2A42 42 0 0 1-2-42"/></g>'+
+                '<path stroke="url(#ink)" d="M-22 301Q-8 321 52 315M68 313C154 303 269 255 313 195M19 323C121 338 249 277 291 235"/></g>'+
+                at("gleam",78,232,1.4)+at("gleam",96,198,.45)+at("gleam",97,265,.35)+
+                at("gleam",112,122,.7)+at("gleam",83,367,.9)+at("gleam",272,269,.5)+at("gleam",221,414,.67);
+            break;
+        }
         case "sakura":
             // Delicate notches in the petals, a second ring of stamens and
             // dry-brush taper on the branches of a flowering cherry tree.

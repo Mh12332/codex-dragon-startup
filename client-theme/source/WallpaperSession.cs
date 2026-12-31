@@ -25,6 +25,7 @@ sealed class WallpaperSession : IDisposable
         public string path, hash;
         public object data;
         public DateTime modified;
+        public bool posterOnly;
     }
     readonly Cached[] images={new Cached(),new Cached()};
     Thread worker;
@@ -52,6 +53,22 @@ sealed class WallpaperSession : IDisposable
         return new TaskView(g.ToString("D"),(bool)state,TaskActivity.Now,true.Equals(focused));
     }
     public string Status { get { return status; } }
+    internal volatile string MotionReason, ProjectKey, PageMode;
+    readonly DragonPerformanceMeter performance=new DragonPerformanceMeter();
+    internal DragonPerformance Performance {get{return performance.Latest;}}
+    // Read a single generation, including the selected window's project.
+    // An unresponsive page must not keep reporting "playing" in the footer
+    // after its counters have expired in the performance panel.
+    internal DragonPerformance Feedback(out string reason,out string mode,out string project){
+        lock(gate){
+            var current=performance.Latest;
+            bool stale=current.Sample!=null&&current.Sample.Expired;
+            reason=stale?null:MotionReason;
+            mode=stale?null:PageMode;
+            project=stale?null:ProjectKey;
+            return current;
+        }
+    }
     public WallpaperSession(string image, string folder) : this(image,folder,null) { }
     internal WallpaperSession(string image,string folder,Func<IWallpaperPipe> openPipe,Func<long> projectClock=null)
     {
@@ -65,6 +82,8 @@ sealed class WallpaperSession : IDisposable
         lock (gate) {
             if (stopping) return;
             options = value; revision++;
+            performance.Editing(worker!=null&&value.NeedsSession&&!value.NativeLaunch,DragonPerformanceMeter.Now);
+            MotionReason=ProjectKey=PageMode=null;
             TaskViews=new TaskView[0];
             if (worker == null) status = value.NeedsSession ? Waiting : "页面壁纸已关闭";
             changed.Set();
@@ -83,6 +102,7 @@ sealed class WallpaperSession : IDisposable
                 return;
             }
             status = "正在连接聊天壁纸…";
+            performance.Begin(DragonPerformanceMeter.Now);
             changed.Reset(); // The first poll already sees all pre-launch updates.
             worker = new Thread(Watch) { IsBackground = true, Name = "Dragon wallpaper" };
             worker.Start();
@@ -111,29 +131,33 @@ sealed class WallpaperSession : IDisposable
             return exe;
         }
     }
-    object Picture(ChatWallpaper.PictureOptions p,int index)
+    object Picture(ChatWallpaper.PictureOptions p,int index,bool posterOnly)
     {
         if (p == null || !p.Enabled || p.Strength <= 0) return new { enabled = false };
         var path = File.Exists(p.Image) ? p.Image : image;
+        var chat=index==0?p as ChatWallpaper.Options:null;
+        bool still=posterOnly&&ThemeFile.IsMovie(path);
         var cache=images[index];
         var modified=File.GetLastWriteTimeUtc(path);
-        if(cache.path!=path || cache.modified!=modified){
-        byte[] bytes;
-        using (var file = File.OpenRead(path))
-        {
-            if (file.Length > 12 * 1024 * 1024 || file.Length < 8) throw new IOException("图片大小超出范围");
-            using (var reader = new BinaryReader(file)) bytes = reader.ReadBytes((int)file.Length);
-        }
-        var kind = bytes[0] == 137 && bytes[1] == 80 ? "png" : bytes[0] == 255 && bytes[1] == 216 ? "jpeg" : ThemeFile.IsMp4(bytes) ? "mp4" : null;
-        if (kind == null) throw new IOException("请选择 PNG、JPEG 或 MP4 壁纸");
-        if(kind=="mp4"){
-            var poster="data:image/jpeg;base64,"+Convert.ToBase64String(ThemeFile.MovieCover(bytes));
-            cache.data=index==0 ? (object)new {poster, movie="data:video/mp4;base64,"+Convert.ToBase64String(bytes)} : poster;
-        }else cache.data="data:image/" + kind + ";base64," + Convert.ToBase64String(bytes);
-        using(var sha=System.Security.Cryptography.SHA256.Create())cache.hash=Convert.ToBase64String(sha.ComputeHash(bytes));
-        cache.path=path;cache.modified=modified;
+        if(cache.path!=path || cache.modified!=modified || cache.posterOnly!=still){
+            // The cover has its own cache identity. Never allocate or transmit
+            // the movie when a user has requested a still or is saving power.
+            byte[] bytes;
+            using(var file=still?ThemeFile.PreviewStream(path):File.OpenRead(path)){
+                if(file.Length>12*1024*1024||file.Length<8)throw new IOException("图片大小超出范围");
+                using(var reader=new BinaryReader(file))bytes=reader.ReadBytes((int)file.Length);
+            }
+            var kind=bytes[0]==137&&bytes[1]==80?"png":bytes[0]==255&&bytes[1]==216?"jpeg":ThemeFile.IsMp4(bytes)?"mp4":null;
+            if(kind==null)throw new IOException("请选择 PNG、JPEG 或 MP4 壁纸");
+            if(kind=="mp4"){
+                var poster="data:image/jpeg;base64,"+Convert.ToBase64String(ThemeFile.MovieCover(bytes));
+                cache.data=new {poster,movie="data:video/mp4;base64,"+Convert.ToBase64String(bytes)};
+            }else cache.data="data:image/"+kind+";base64,"+Convert.ToBase64String(bytes);
+            using(var sha=System.Security.Cryptography.SHA256.Create())cache.hash=Convert.ToBase64String(sha.ComputeHash(bytes));
+            cache.path=path;cache.modified=modified;cache.posterOnly=still;
         }
         return new { enabled = true, strength = Limit(p.Strength,0,100), blur = Limit(p.Blur,0,16),
+            duo=chat!=null && chat.DuoFrame, still=still,
             fit = p.Contain ? "contain" : "cover", x = Limit(p.CropX,0,100), y = Limit(p.CropY,0,100), zoom = Limit(p.Zoom,100,250),
             fadeMode = p.FadeMode, fadeColor = p.FadeColor, hash=cache.hash };
     }
@@ -142,6 +166,7 @@ sealed class WallpaperSession : IDisposable
     internal sealed class Page
     {
         public string session,chat,side,frame,loader;
+        internal ChatWallpaper.Options rendered;
         internal readonly ThemeActivation project=new ThemeActivation();
         public int context, revision = -1, failures;
         // Kept even when an interrupted apply hasn't returned a revision yet.
@@ -157,38 +182,72 @@ sealed class WallpaperSession : IDisposable
         return (chat ? 4 : 0) + (side ? 2 : 0) + (previous ? 1 : 0);
     }
 
+    static int PreviewPriority(Dictionary<string,object> layout,bool mounted,bool chat,bool side,bool previous)
+    {
+        // Pick one source for the preview geometry, project, mode and timing.
+        // Opening the editor itself briefly leaves all clients unfocused.
+        object flag;
+        bool visible=layout.TryGetValue("DragonVisible",out flag)&&true.Equals(flag);
+        bool focused=visible&&layout.TryGetValue("DragonFocused",out flag)&&true.Equals(flag);
+        return (mounted?32:0)+(visible?16:0)+(focused?8:0)+LayoutPriority(chat,side,previous);
+    }
+
     internal static bool Mounted(ChatWallpaper.Options value, bool chat, bool side)
     {
         if (!value.NeedsSession) return true;
         return value.Enabled && value.Strength > 0 ? chat : side;
     }
 
+    internal static string ConnectionLabel(ChatWallpaper.Options look,bool chat,bool side,bool timedOut){
+        if(!look.NeedsSession)return "聊天壁纸已关闭";
+        if(look.Enabled&&look.Strength>0&&!chat&&side)return "侧栏已挂载，等待聊天壁纸";
+        if(look.SidebarMode=="orbit"||look.SidebarMode=="art"){
+            if(!side)return chat?"聊天壁纸已连接，等待固定侧栏":"等待固定侧栏";
+            return look.SidebarMode=="orbit"?"星轨观测仪已挂载":"紫瞳插画已挂载";
+        }
+        if(Mounted(look,chat,side))return "聊天壁纸已连接";
+        return timedOut?"当前布局未识别，原生界面仍可使用":"等待兼容的聊天页面";
+    }
+
     internal sealed class RenderPlan
     {
         internal ChatWallpaper.Options Value;
         internal int Version;
-        internal bool SideEnabled;
+        internal bool SideEnabled, Economy;
         internal string Payload, Error;
     }
 
     internal RenderPlan Prepare(ChatWallpaper.Options value, int version)
     {
+        var original=value;
+        var day=DayNight.Resolve(original,false);
+        var night=DayNight.Resolve(original,true);
+        value=original.DarkStudio?night:day;
         var sidePicture = value.SidebarMode == "art"
             ? new ChatWallpaper.PictureOptions { Strength=Limit(value.ArtOpacity,10,85), Blur=0, Zoom=Limit(value.ArtScale,120,250) }
             : value.SidebarMode == "independent" ? value.Sidebar : null;
         var plan = new RenderPlan {
-            Value = value, Version = version,
+            Value = original, Version = version, Economy=DragonFinish.Economy(value),
             SideEnabled = sidePicture != null && sidePicture.Enabled && sidePicture.Strength > 0
         };
         try
         {
-            plan.Payload = json.Serialize(new { mode = value.SidebarMode, chat = Picture(value,0), sidebar = value.SidebarMode=="orbit"
-                ? (object)new { enabled=true, strength=Limit(value.OrbitOpacity,10,100) } : Picture(sidePicture,1),
+            // StillWallpaper belongs to the chat picture. Only global policy
+            // and economy mode also replace an independent film with its JPEG.
+            bool posters=plan.Economy||value.Policy=="still";
+            plan.Payload = json.Serialize(new { mode = value.SidebarMode, chat = Picture(value,0,posters||value.StillWallpaper), sidebar = value.SidebarMode=="orbit"
+                ? (object)new { enabled=true, strength=Limit(value.OrbitOpacity,10,100) } : Picture(sidePicture,1,posters),
+                // Only the active theme's presentation numbers cross the bridge.
+                // Supply a complete fallback even if only one scheme is customised.
+                schemes=day==night?null:new {light=DayNight.Values(day),dark=DayNight.Values(night)},
                 reading=Limit(value.Reading,0,100), readWidth=Limit(value.ReadWidth,30,90),
                 workspace=new { mode=value.NativeLaunch ? "off" : value.WorkspaceStyle,
-                    framing=value.PortraitFrame && !value.NativeLaunch,
+                    framing=value.PortraitFrame && !value.DuoFrame && !value.NativeLaunch,
                     portraitScale=Limit(value.PortraitScale,75,125),motif=StudioMotifs.Valid(value.Motif),
-                    energyMetrics=true, economy=DragonFinish.Economy(value), pixel=value.PixelTrim,
+                    tones=value.NativeLaunch || !value.Enabled ? null : ThemeTones.Resolve(original),
+                    energyMetrics=true, economy=plan.Economy, pixel=value.PixelTrim,
+                    motionPolicy=value.Policy, autoMotion=value.AllowAdaptive&&!plan.Economy,
+                    boostMuted=value.BoostMuted,codeGuard=value.CodeGuard,longRead=value.LongRead,
                     taskOverview=value.TaskOverview && value.NeedsSession,
                     headerMotif=value.HeaderMotif, navigationMotif=value.NavigationMotif,
                     composerMotif=value.ComposerMotif, messageMotif=value.MessageMotif,
@@ -248,6 +307,7 @@ sealed class WallpaperSession : IDisposable
                     return;
                 }
                 relaunch = false;
+                performance.Begin(DragonPerformanceMeter.Now);
                 status = "正在重新连接聊天壁纸…";
             }
         }
@@ -307,6 +367,7 @@ sealed class WallpaperSession : IDisposable
                 finally
                 {
                     TaskViews=new TaskView[0];
+                    lock(gate){MotionReason=ProjectKey=PageMode=null;performance.Invalidate();}
                     pipe.PageChanged = null;
                     if (stopping) ClearPages(pipe,pages.Values);
                 }
@@ -383,6 +444,7 @@ sealed class WallpaperSession : IDisposable
                 projects = null;
                 if (value.NeedsSession && !String.IsNullOrEmpty(value.LocalPlan)) {
                     var rules=ThemeAutomation.Unpack(value.LocalPlan);
+                    if(rules.Projects.Count!=0)rules.CheckProjects(new ChatWallpaper(Path.GetDirectoryName(metricsFile),image).Library);
                     if(rules.Pinned==null && rules.Projects.Count!=0)projects=rules;
                 }
             }
@@ -403,17 +465,25 @@ sealed class WallpaperSession : IDisposable
             {
                 if (!(ex is TimeoutException || ex is InvalidOperationException)) throw;
                 if (stopping) break;
+                lock(gate){if(generation==revision){
+                    MotionReason=ProjectKey=PageMode=null;
+                    performance.Invalidate();
+                    TaskViews=new TaskView[0];
+                }}
                 status = "等待客户端回应，正在重试…";
                 changed.WaitOne(1500);
                 continue;
             }
             var seen = new HashSet<string>();
-            bool applied = !value.NeedsSession, artVisible=false;
+            bool applied = !value.NeedsSession, selectedSide=false, selectedChat=false;
+            var selectedLook=value;
             var observed=new List<TaskView>();
+            var timing=new DragonPageSample();
             const string layoutQuery="globalThis.__codexDragonWallpaper?.layout ? (globalThis.__codexDragonWallpaper.layout() ?? null) : false";
             object selectedLayout = null;
             int bestPriority = -1;
             string selectedTarget = null;
+            string observedMotion=null,observedKey=null,observedMode=null;
             foreach (var item in targets)
             {
                 cancellation.ThrowIfCancellationRequested();
@@ -476,12 +546,16 @@ sealed class WallpaperSession : IDisposable
                         if (response.ContainsKey("exceptionDetails")) { page.context = 0; continue; }
                         if (!value.NeedsSession) page.cleanupContext = 0;
                         page.chat=chat;page.side=side;
+                        page.rendered=render.Value;
                         page.project.Record(projectKey,projectKey==null||render!=plan,projectNow());
                         page.frame = frameId;
                         page.loader = (string)loader;
                         page.context = context; page.revision = version;
                     }
                     if (generation != Volatile.Read(ref revision)) break;
+                    // Once both panes have been removed, a lagging layout
+                    // reply can only refer to the last, now inactive, look.
+                    if (!value.NeedsSession) { page.failures=0;continue; }
                     var metrics = Map(pipe.Call("Runtime.evaluate", new { contextId=context, expression=layoutQuery,returnByValue=true },page.session,cancellation)["result"]);
                     page.failures = 0;
                     object layout;
@@ -498,14 +572,24 @@ sealed class WallpaperSession : IDisposable
                         bool hasSide = dimensions.TryGetValue("SidebarPainted",out visible) && Convert.ToBoolean(visible);
                         var view=ExtractTask(dimensions,value.TaskOverview && value.NeedsSession);
                         if(view!=null)observed.Add(view);
-                        artVisible |= hasSide;
-                        applied |= Mounted(value,hasChat,hasSide);
-                        int priority = LayoutPriority(hasChat,hasSide,id == previousTarget);
+                        var look=page.rendered??value;
+                        bool mounted=Mounted(look,hasChat,hasSide);
+                        applied |= mounted;
+                        int priority = PreviewPriority(dimensions,mounted,hasChat,hasSide,id == previousTarget);
+                        timing.Include(dimensions,mounted,priority>bestPriority,DragonPerformanceMeter.Now);
                         if (priority > bestPriority)
                         {
                             bestPriority = priority;
                             selectedLayout = layout;
                             selectedTarget = id;
+                            selectedLook=look;
+                            selectedChat=hasChat;
+                            selectedSide=hasSide;
+                            object reason;
+                            observedMotion=dimensions.TryGetValue("MotionReason",out reason)?reason as string:null;
+                            observedMode=hasChat&&dimensions.TryGetValue("DragonDay",out reason)&&reason is bool
+                                ? ((bool)reason?"light":"dark") : null;
+                            observedKey=page.project.Active;
                         }
                     }
                 }
@@ -527,22 +611,24 @@ sealed class WallpaperSession : IDisposable
             if (generation != Volatile.Read(ref revision)) continue;
             // Avoid alternating writes for each open workspace. Keep
             // the same preview source when equally suitable pages exist.
-            lock(gate){if(generation==revision)TaskViews=observed.ToArray();}
+            lock(gate){if(generation==revision){
+                TaskViews=observed.ToArray();MotionReason=observedMotion;ProjectKey=observedKey;PageMode=observedMode;
+                performance.Report(timing);
+            }}
             if (selectedLayout != null)
             {
                 SaveMetrics(json.Serialize(selectedLayout),ref lastMetrics);
                 previousTarget = selectedTarget;
             }
+            else if((!value.NeedsSession||seen.Count==0)&&lastMetrics!=null)
+            {
+                // A client can remain in the tray with no windows. Do not
+                // reuse obsolete dimensions or skip an identical later save.
+                try { File.Delete(metricsFile); } catch(IOException){} catch(UnauthorizedAccessException){}
+                lastMetrics=previousTarget=null;
+            }
             foreach (var id in pages.Keys.Where(key => !seen.Contains(key)).ToArray()) pages.Remove(id);
-            status = applied ? (value.NeedsSession ? "聊天壁纸已连接" : "聊天壁纸已关闭") : "等待兼容的聊天页面";
-            if (plan.Error != null) status = plan.Error;
-            else if (value.Enabled && value.Strength>0 && !applied && artVisible)
-                status="侧栏已挂载，等待聊天壁纸";
-            else if (value.SidebarMode=="orbit")
-                status=artVisible ? "星轨观测仪已挂载" : "等待固定侧栏";
-            else if (value.SidebarMode=="art")
-                status=artVisible ? "紫瞳插画已挂载" : "等待固定侧栏";
-            else if (!applied && waiting.Elapsed.TotalSeconds > 25) status = "当前布局未识别，原生界面仍可使用";
+            status = plan.Error ?? ConnectionLabel(selectedLook,selectedChat,selectedSide,waiting.Elapsed.TotalSeconds>25);
             if (stopping) break;
             changed.WaitOne(applied ? (value.TaskOverview ? 2600 : 6500) : waiting.Elapsed.TotalSeconds > 25 ? 4000 : 1050);
         } while (pipe.Running);

@@ -8,8 +8,8 @@ using System.Windows.Automation;
 // The settings file only stores a name. Render and cache our local vectors
 // per motif and palette. No picture or SVG is deserialized from preferences.
 static partial class StudioMotifs {
-    internal static readonly string[] Keys={"classic","sakura","ripple","leaf","crystal","voyage","radio","luna","soda","koi","kite","paper"};
-    internal static readonly string[] Names={"星图","樱花","雨滴","枫叶","雪晶","航线","电台","星航","苏打","金鱼","纸鸢","折纸"};
+    internal static readonly string[] Keys={"classic","sakura","ripple","leaf","crystal","voyage","radio","luna","soda","koi","kite","paper","duet"};
+    internal static readonly string[] Names={"星图","樱花","雨滴","枫叶","雪晶","航线","电台","星航","苏打","金鱼","纸鸢","折纸","日月"};
     internal static readonly string[] SeasonHues={"petal","lagoon","ember","frost"};
     internal static readonly string[] SeasonCrowns={"aurora","lunar","line","lunar"};
     internal static readonly string[] JourneyHues={"glacier","violet","lagoon","frost","ember","rose"};
@@ -30,16 +30,18 @@ static partial class StudioMotifs {
         Geometry.Parse("M-8 -2H8 Q7 4 1 5V8L6 9V10H-6V9L-1 8V5Q-7 4 -8 -2Z M-6 -3.4A5 4 0 0 1 4 -3.4Z M4.5 -3.4L6.5 -10H8L6 -3.4Z"),
         Geometry.Parse("M9 -8C1 -10 -4 -4 -4 2Q-9 1 -10 4Q-5 4 -4 6Q-3 9 -1 10Q0 6 -1.5 4C5 3 10 -2 9 -8Z M7 -5A1.1 1.1 0 1 0 4.8 -5A1.1 1.1 0 1 0 7 -5Z M-4 -3Q-3 -5 0 -7Q-5 -7 -6 -5Z M3 4L7 5L7 1Z"),
         Geometry.Parse("M-9 -2Q-7 -7 -.8 -10L-1 -4Z M.8 -10Q7 -7 9 -2L1 -4Z M-9 -.5L-1 -2.5V3L-5 5Z M9 -.5L1 -2.5V3L5 5Z"),
-        Geometry.Parse("M-10 -1L10 -9L-4 2Z M10 -9L4 9L-2 3Z M-4 3L-.5 5L-3.5 8Z")
+        Geometry.Parse("M-10 -1L10 -9L-4 2Z M10 -9L4 9L-2 3Z M-4 3L-.5 5L-3.5 8Z"),
+        Geometry.Parse("M-1 -8.2 C-12 -8.1 -12 7.3 -1 7.9 C-6 4.6 -6 -4.8 -1 -8.2Z")
     };
     static readonly Geometry rippleBase=Geometry.Parse("M-7 6 C-17 11 17 11 7 6");
     static readonly Geometry wake=Geometry.Parse("M-8 9 Q-6 8 -4 9 T0 9 T4 9 T8 9");
     static readonly Geometry audio=Geometry.Parse("M-2 3 V5 M0 1V7 M2 3V5");
     static readonly Geometry planetRing=Geometry.Parse("M5 -4 Q11 -6 10 -4 Q9 -1 0 2 Q-9 5 -10 4 Q-11 2 -5 0");
     static readonly Geometry tassels=Geometry.Parse("M-4 4Q-9 6 -5 10 M4 4Q2 6 8 9 M0 2Q-2 7 1 8");
+    static readonly Geometry sunRays=Geometry.Parse("M3.8 -5.6 V-8.5 M7.8 -4.3 L9.3 -6.2 M3.8 6.6 V9.3 M7.8 5.3 L9.3 7.2");
     static StudioMotifs(){
         foreach(var g in shapes)g.Freeze();
-        rippleBase.Freeze();wake.Freeze();audio.Freeze();planetRing.Freeze();tassels.Freeze();
+        rippleBase.Freeze();wake.Freeze();audio.Freeze();planetRing.Freeze();tassels.Freeze();sunRays.Freeze();
     }
     internal static void Mark(DrawingContext d,string key,Point center,double radius,Brush fill,Brush glint,double angle=0){
         int n=Array.IndexOf(Keys,Valid(key));
@@ -65,6 +67,10 @@ static partial class StudioMotifs {
         }
         if(n==8)d.DrawEllipse(fill,null,new Point(-1,-9),1.7,1.7);
         if(n==10)d.DrawGeometry(null,pen,tassels);
+        if(key=="duet"){
+            d.DrawEllipse(glint,null,new Point(3.8,.5),5.1,5.1);
+            if(radius>=9)d.DrawGeometry(null,pen,sunRays);
+        }
         d.Pop();d.Pop();
     }
     internal static Brush Plate(string key,string hue,bool day){
@@ -73,8 +79,8 @@ static partial class StudioMotifs {
         var brush=plates[m,h,k];
         if(brush!=null)return brush;
         var p=CrownArt.Palette(hue);
-        var a=new SolidColorBrush(day?p.Shadow:p.Body);
-        var b=new SolidColorBrush(day?p.Brass:p.Gold);
+        var a=new SolidColorBrush(p.Accent(day));
+        var b=new SolidColorBrush(p.Foil(day));
         var fill=new LinearGradientBrush(a.Color,b.Color,22);
         var line=new Pen(fill,1.6){LineJoin=PenLineJoin.Round};
         var dot=new Pen(a,1.4){DashStyle=new DashStyle(new[]{1.7,5.0},0)};
@@ -115,7 +121,8 @@ static partial class StudioMotifs {
                 d.DrawEllipse(null,dot,new Point(90,236),101,101);
                 d.DrawEllipse(null,line,new Point(90,236),94,94);
                 mark(90,236,84,0);mark(226,131,24,15);mark(178,358,31,-11);mark(48,105,18,-18);
-            }else DrawJourney(d,key,fill,b,line,dot);
+            }else if(key=="duet")DrawDuet(d,p,day);
+            else DrawJourney(d,key,fill,b,line,dot);
         }
         brush=new DrawingBrush(drawing){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,330,540),Stretch=Stretch.Fill};
         brush.Freeze();
@@ -128,6 +135,7 @@ sealed partial class DragonStudio
     void MotifChoices(ref Action update){
         Heading("聊天纹样");
         var row=new UniformGrid{Columns=4,Margin=new Thickness(0,1,0,1)};
+        settings.Children.Add(row);
         Action repaint=null;
         for(int i=0;i<StudioMotifs.Keys.Length;i++){
             int n=i;
@@ -137,24 +145,33 @@ sealed partial class DragonStudio
             var column=new StackPanel{Orientation=Orientation.Horizontal};
             column.Children.Add(art);
             column.Children.Add(new TextBlock{Text=label,FontSize=12,VerticalAlignment=VerticalAlignment.Center});
+            if(id=="duet"){
+                column.Children.Add(new TextBlock{Text="Luna  /  Sol",FontSize=12,Opacity=.84,
+                    Margin=new Thickness(10,0,0,0),VerticalAlignment=VerticalAlignment.Center});
+                b.ToolTip="用新月和太阳点缀消息、侧栏与输入框";
+            }
             b.Content=column;b.Margin=new Thickness(0,0,4,4);b.Padding=new Thickness(0,7,0,7);
             AutomationProperties.SetName(b,label);
             repaint+=delegate{
                 bool selected=o.Motif==id;
                 CrownChoice(b,selected);
                 b.IsEnabled=o.WorkspaceStyle!="off";
-                var brush=Contrast?b.Foreground: o.DarkStudio?(Brush)new SolidColorBrush(CrownArt.Palette(o.CrownHue).Light):link;
+                var palette=CrownArt.Palette(o.CrownHue);
+                var brush=Contrast?b.Foreground:new SolidColorBrush(o.DarkStudio?palette.Light:palette.Accent(true));
+                Brush glint=id=="duet"?Contrast?b.Foreground:new SolidColorBrush(palette.Foil(!o.DarkStudio)):
+                    selected?tint:surface;
                 var vector=new DrawingGroup();
                 using(var d=vector.Open()){
                     d.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,24,24));
-                    StudioMotifs.Mark(d,id,new Point(12,12),10,brush,selected?tint:surface);
+                    StudioMotifs.Mark(d,id,new Point(12,12),10,brush,glint);
                 }
                 if(vector.CanFreeze)vector.Freeze();
                 art.Source=new DrawingImage(vector);
             };
-            row.Children.Add(b);
+            // Reserve a full row for the paired seal to avoid a lone 13th cell.
+            if(id=="duet")settings.Children.Add(b);
+            else row.Children.Add(b);
         }
-        settings.Children.Add(row);
         update+=repaint;
     }
 }

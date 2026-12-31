@@ -1,6 +1,18 @@
-(settings) => {
+async (settings) => {
     const key = "__codexDragonWallpaper";
-    if (globalThis[key]) return globalThis[key].set(settings);
+    const revision=46;
+    const previous=globalThis[key];
+    if(previous){
+        if(previous.revision>=revision)return previous.set(settings);
+        // A restarted tray can attach to a still-open isolated world. Retire
+        // the legacy layers before installing this version's scoped styles.
+        await previous.set({mode:"off",chat:{enabled:false},sidebar:{enabled:false}});
+        if(globalThis[key]!==previous)return globalThis[key].set(settings);
+        for(const node of document.querySelectorAll("style#dragon-chat-wallpaper-css")){
+            if(node.textContent.includes("[data-dragon-chat-host]") &&
+               node.textContent.includes(".dragon-wallpaper-layer"))node.remove();
+        }
+    }
 
     const attributes = {
         host: "data-dragon-chat-host",
@@ -14,6 +26,9 @@
         home: "data-dragon-home",
         messages: "data-dragon-messages",
         navigation: "data-dragon-navigation",
+        railInk: "data-dragon-rail-ink",
+        utilityInk: "data-dragon-utility-ink",
+        codeSheet: "data-dragon-code-sheet",
         sidebarClear: "data-dragon-sidebar-clear",
         floating: "data-dragon-floating-sidebar",
         shared: "data-dragon-wallpaper-shared"
@@ -114,7 +129,7 @@
             background-position: center; background-repeat: no-repeat;
         }
         @media (prefers-reduced-motion: no-preference) {
-            .dragon-wallpaper-layer > div:first-child { transition: opacity 160ms ease-out; }
+            .dragon-wallpaper-layer:not([data-dragon-still]) > div:first-child { transition: opacity 160ms ease-out; }
         }
         [data-dragon-chat-image] { background-color: var(--color-surface, Canvas) !important; }
         @media (forced-colors: active), print { .dragon-wallpaper-layer { display: none !important; } }
@@ -123,7 +138,11 @@
             [data-dragon-tone] {
                 --dragon-base:var(--color-surface,Canvas);
                 --dragon-ink:var(--color-text-foreground,currentColor);
-                --dragon-paper:color-mix(in srgb,var(--dragon-base) 91%,var(--dragon-iris));
+                /* Keep the chosen motif and its three inks. A small amount of
+                   the matching app accent is reserved for reflected light. */
+                --dragon-reflection:color-mix(in srgb,var(--dragon-iris) 70%,var(--dragon-accent,var(--dragon-iris)));
+                --dragon-sheen:color-mix(in srgb,var(--dragon-glow) 70%,var(--dragon-skill,var(--dragon-glow)));
+                --dragon-paper:color-mix(in srgb,var(--dragon-base) 91%,var(--dragon-reflection));
                 --dragon-alpha:1;
                 --dragon-iris:#B7A2FF; --dragon-glow:#F7B998; --dragon-metal:#FFE3AC;
             }
@@ -142,6 +161,8 @@
             [data-dragon-tone=ember][data-dragon-day] {--dragon-iris:#A9461C;--dragon-glow:#AE5731;--dragon-metal:#875511;}
             [data-dragon-tone=frost] {--dragon-iris:#AFBDFF;--dragon-glow:#99CAFF;--dragon-metal:#E0F5FF;}
             [data-dragon-tone=frost][data-dragon-day] {--dragon-iris:#4059A3;--dragon-glow:#38699F;--dragon-metal:#394F85;}
+            [data-dragon-tone=duet] {--dragon-iris:#C4B1F4;--dragon-glow:#FF7054;--dragon-metal:#FFE081;}
+            [data-dragon-tone=duet][data-dragon-day] {--dragon-iris:#5D419B;--dragon-glow:#B83124;--dragon-metal:#8D5014;}
             [data-dragon-tone][data-dragon-quiet] {--dragon-alpha:.45;}
             @scope ([data-dragon-messages]) to (:is(${panelLimit}, ${composer}, [contenteditable=true], [data-page-toolbar], [data-app-shell-header], [data-thread-scroll-footer])) {
                 /* dragon:workspace-messages */
@@ -155,6 +176,46 @@
             }
             /* dragon:workspace-motifs */
             /* dragon:workspace-finishes */
+            /* The reading switches are independent of pane decoration. Even
+               a plain sidebar can opt into stronger times and section labels.
+               Scope down to neutral metadata, never task or error colors. */
+            @scope ([data-dragon-rail-ink]) to (:is(${panelLimit}, [inert], [aria-disabled=true],
+                [data-sidebar-drag-cover], [data-sidebar-thread-drag-overlay], [data-state=open], [data-tone],
+                [aria-live], [aria-invalid=true], [data-error], [data-sidebar-sweep])) {
+                [data-sidebar-sticky-heading]:not([role]),
+                :is([data-app-action-sidebar-thread-row],[data-sidebar-cycle-item],[data-sidebar-archive-thread-id])
+                  :is(small,time,[data-sidebar-timestamp]):not([role],button *,[role=status] *,[style*="color"]) {
+                    color:color-mix(in srgb,var(--color-text-foreground,CanvasText) 89%,var(--color-surface,Canvas));
+                    font-variant-numeric:tabular-nums;
+                }
+            }
+            @scope ([data-dragon-utility-ink]) to (:is(${panelLimit}, [inert], [aria-disabled=true], [data-tone],
+                [data-error], [aria-live], [aria-invalid=true], [data-dictation-view], [data-composer-drag-active])) {
+                :scope {--dragon-prompt-ink:color-mix(in srgb,var(--color-text-foreground,CanvasText) 89%,var(--color-surface,Canvas));}
+                :scope[data-composer-placement] > .context,
+                [data-composer-utility-bar-scroll-area] [data-composer-navigation-target=workspace-project]:enabled:not(
+                    [aria-expanded=true],[aria-pressed=true],[data-state=open],[data-composer-navigation-highlight],
+                    [data-composer-dropdown-foreground=warning],:hover,:focus-visible),
+                [data-composer-body] textarea::placeholder,
+                [data-composer-body] [contenteditable=true][data-placeholder]:empty::before,
+                [data-composer-body] [contenteditable=true] .is-editor-empty[data-placeholder]::before {
+                    color:var(--dragon-prompt-ink);
+                }
+            }
+            /* Protect the outer code mat only. Preserve native syntax, editor,
+               preview, sticky header, selection and copy states. */
+            @scope ([data-dragon-code-sheet]) to (:is(${panelLimit}, ${composer}, [contenteditable=true],
+                [data-code-block-preview], [data-user-message-bubble], [data-oai-writing-block-surface])) {
+                [data-markdown-text-style="assistant-message"] [data-code-block][data-markdown-copy="code-block"]:not(
+                    [data-source-visible=false],[data-tone],[data-state],[data-error],[style*="background"],[class*="bg-"]) {
+                    background-color:var(--color-surface,Canvas);
+                    border-color:color-mix(in srgb,var(--color-text-foreground,CanvasText) 25%,var(--color-surface,Canvas));
+                    &:not(:focus-within) {
+                        box-shadow:inset 3px 0 color-mix(in srgb,var(--dragon-reflection,var(--color-text-foreground,CanvasText)) 64%,transparent),
+                           0 3px 11px -7px color-mix(in srgb,var(--color-text-foreground,CanvasText) 20%,transparent);
+                    }
+                }
+            }
             #dragon-chat-wallpaper[data-dragon-focused] > div:first-child {opacity:var(--dragon-focus-art) !important;}
         }
     `;
@@ -176,14 +237,112 @@
     const sidebar = makeLayer("dragon-sidebar-wallpaper");
     const chatJoin = makeLayer("dragon-chat-wallpaper-top");
     const sideJoin = makeLayer("dragon-sidebar-wallpaper-top");
-    // The dock samples only its visible strip from the chat's single decoder.
+    // A shared dock samples only its visible strip from the chat decoder.
+    // The independent dock owns a second decoder only while it is visible.
     let paintCount=0;
-    const frozen=()=>motion.matches || current?.workspace?.economy===true;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const forcedColors = matchMedia("(forced-colors: active)");
-    let player, strip, frameRequest;
+    const saving=()=>motion.matches || current?.workspace?.economy===true;
+    const background=()=>current?.workspace?.motionPolicy==="foreground" && !document.hasFocus();
+    const chatMovie={layer:chat,key:"chat"}, sideMovie={layer:sidebar,key:"sidebar"};
+    const movies=[chatMovie,sideMovie];
+    const coverOnly=(track=chatMovie)=>saving() || current?.workspace?.motionPolicy==="still" ||
+        current?.[track.key]?.still===true || !!track.failed;
+    const stillFrame=(track=chatMovie)=>coverOnly(track) || adaptive;
+    const frozen=(track=chatMovie)=>stillFrame(track) || background();
+    let strip,frameRequest;
+    const moviePlaying=({started,video})=>!!(started && video?.isConnected && !video.paused &&
+        !video.error && !video.ended && video.readyState>=2);
+    // Observe task timing only while this surface can animate. There is no
+    // periodic sampler. A single recovery timeout exists only while paused.
+    let adaptive=false, pressureObserver, resumeTimer, paintedReduced, paintedBackground;
+    const recentTasks=[];
+    const supportsTiming=typeof PerformanceObserver!=="undefined" &&
+        PerformanceObserver.supportedEntryTypes?.includes("longtask");
+    function setAdaptive(paused) {
+        if(adaptive===paused)return;
+        adaptive=paused;
+        if(paused)movies.forEach(releaseMovie);
+        // A local UI hook for the offline demo. Desktop settings are JSON.
+        if(typeof current?.onAdaptiveChange==="function")current.onAdaptiveChange(paused);
+    }
+    function stopPressure() {
+        pressureObserver?.disconnect();
+        pressureObserver=null;
+        if(resumeTimer!=null)clearTimeout(resumeTimer);
+        resumeTimer=null;
+        recentTasks.length=0;
+        setAdaptive(false);
+    }
+    function canAdapt(){
+        return current?.workspace?.autoMotion===true && !document.hidden && !forcedColors.matches &&
+            !background() && (movies.some(track=>track.layer.frame.isConnected && !coverOnly(track) &&
+                !!current[track.key]?.data?.movie) || (sidebar.frame.isConnected && current.mode==="orbit" && !coverOnly()));
+    }
+    function observePressure(){
+        if(!supportsTiming || !canAdapt()){stopPressure();return;}
+        if(pressureObserver)return;
+        try{
+            const observer=new PerformanceObserver(batch=>{
+                // A disconnected observer may still deliver a queued batch.
+                if(observer!==pressureObserver || !canAdapt())return;
+                const now=performance.now();
+                // Never inspect attribution, origin, script names or content.
+                // Clip a single stall so one expensive navigation cannot decide.
+                let heavy=false;
+                for(const {startTime,duration} of batch.getEntries()){
+                    const end=startTime+duration;
+                    if(!Number.isFinite(end) || duration<50 || end<now-4000 || end>now+1)continue;
+                    heavy ||= duration>=100 || end-recentTasks.at(-1)?.end<1200;
+                    recentTasks.push({end,ms:Math.min(duration,240)});
+                }
+                while(recentTasks.length && (recentTasks.length>80 || recentTasks[0].end<now-4000))
+                    recentTasks.shift();
+                if(!adaptive){
+                    if(recentTasks.length<4 || recentTasks.at(-1).end-recentTasks[0].end<1200)return;
+                    const budget=document.hasFocus()?640:480;
+                    if(recentTasks.reduce((n,t)=>n+t.ms,0)<budget)return;
+                    setAdaptive(true);
+                    schedule();
+                }else if(!heavy)return;
+                if(resumeTimer!=null)clearTimeout(resumeTimer);
+                resumeTimer=setTimeout(()=>{
+                    if(observer!==pressureObserver)return;
+                    resumeTimer=null;
+                    recentTasks.length=0;
+                    setAdaptive(false);
+                    schedule();
+                },8000);
+            });
+            observer.observe({type:"longtask"});
+            pressureObserver=observer;
+        }catch{
+            // Some embedded hosts expose the API but prohibit observation.
+            stopPressure();
+        }
+    }
+    function motionReason(){
+        if(!measured || forcedColors.matches)return "";
+        if(document.hidden)return "hidden";
+        const movie=measured.ChatPainted && (current.chat?.still || current.chat?.data?.movie);
+        const side=measured.SidebarPainted && current.mode==="independent" &&
+            (current.sidebar?.still || current.sidebar?.data?.movie);
+        const animatedRail=orbit?.isConnected;
+        if(!movie && !side && !animatedRail)return "static";
+        if(motion.matches)return "reduced";
+        if(current.workspace?.economy)return "economy";
+        if((!(movie || animatedRail) || coverOnly()) && (!side || coverOnly(sideMovie))){
+            if((movie && chatMovie.failed) || (side && sideMovie.failed))return "unavailable";
+            return "still";
+        }
+        if(background())return "background";
+        if(adaptive)return "adaptive";
+        if(movies.some(moviePlaying))return "playing";
+        if(movies.some(({video})=>video?.isConnected && !video.paused && !video.error && !video.ended))return "buffering";
+        return !movie && animatedRail && orbitTimer?"playing":"";
+    }
     function stopFrames() {
-        if (frameRequest != null) player?.cancelVideoFrameCallback(frameRequest);
+        if (frameRequest != null) chatMovie.video?.cancelVideoFrameCallback(frameRequest);
         frameRequest = null;
     }
     function clearStrip() {
@@ -193,19 +352,25 @@
         strip = null;
     }
     function drawStrip() {
+        const player=chatMovie.video;
         if (!strip || !player || player.readyState < 2 || document.hidden) return;
         const { ctx, canvas, x, y, w, h } = strip;
         ctx.drawImage(player, x * player.videoWidth, y * player.videoHeight,
             w * player.videoWidth, h * player.videoHeight, 0, 0, canvas.width, canvas.height);
     }
     function nextFrame() {
+        const player=chatMovie.video;
         frameRequest = null;
         if (!strip || !player || document.hidden || player.paused) return;
         drawStrip();
         frameRequest = player.requestVideoFrameCallback(nextFrame);
     }
     function updateStrip(rect, crop, units, bleed) {
+        const player=chatMovie.video;
         if (!player?.requestVideoFrameCallback || !player.videoWidth || player.error) return;
+        // A paired portrait can stop inside the conversation when the dock
+        // is very wide. Do not schedule video frames for an empty strip.
+        if (crop.duo && crop.x >= rect.right + bleed / units) { clearStrip(); return; }
         if (strip && !strip.canvas.isConnected) clearStrip();
         if (!strip) {
             const canvas = document.createElement("canvas");
@@ -227,58 +392,98 @@
         Object.assign(strip, { x, y, w, h });
         if (strip.canvas.width !== width) strip.canvas.width = width;
         if (strip.canvas.height !== height) strip.canvas.height = height;
+        // drawImage clips source coordinates outside the video. Clear only
+        // at geometry changes so a newly uncovered margin has no stale frame.
+        if (x < 0 || y < 0 || x+w > 1 || y+h > 1) strip.ctx.clearRect(0,0,width,height);
         if (frameRequest == null) nextFrame();
         else drawStrip();
     }
-    function releaseMovie() {
-        if (!player) return;
-        clearStrip();
-        player.pause();
-        player.removeAttribute("src");
-        player.load();
-        player.remove();
-        player = null;
+    function releaseMovie(track) {
+        const video=track.video;
+        if(!video)return;
+        if(track===chatMovie)clearStrip();
+        track.video=track.pending=null;
+        track.started=track.retried=false;
+        video.onplaying=video.onwaiting=video.onerror=null;
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        video.remove();
     }
-    function playWhenVisible() {
-        if (!player) return;
-        if (document.hidden || !chat.frame.isConnected || frozen() || forcedColors.matches) {
+    // Keep the poster on a rejected start. A broken independent film must
+    // neither restart the thread nor turn off its animation.
+    function movieFailed(track,video) {
+        if(video!==track.video)return;
+        track.failed=true;
+        releaseMovie(track);
+        schedule();
+        if(track===chatMovie && typeof current.onMovieFailure==="function")current.onMovieFailure();
+    }
+    function playWhenVisible(track) {
+        const video=track.video;
+        if(!video)return;
+        if(document.hidden || !track.layer.frame.isConnected || frozen(track) || forcedColors.matches){
+            // Preserve the user's chat playback position, but give up the
+            // auxiliary decoder as soon as it cannot contribute a frame.
+            if(track===sideMovie){releaseMovie(track);return;}
             stopFrames();
-            player.pause();
+            track.pending=null;
+            track.started=track.retried=false;
+            video.pause();
+        }else if(video.paused && !video.error && !track.pending){
+            // A delayed rejection must not affect a subsequent resume.
+            const request=track.pending={};
+            track.started=false;
+            video.play().then(()=>{
+                if(track.pending===request)track.pending=null;
+            },error=>{
+                if(track.pending!==request)return;
+                track.pending=null;
+                if(document.hidden || frozen(track) || forcedColors.matches || !track.layer.frame.isConnected)return;
+                if(error?.name==="AbortError" && !track.retried && video.paused){
+                    track.retried=true;
+                    schedule();
+                }else movieFailed(track,video);
+            });
         }
-        else if (player.paused && !player.error) player.play().catch(() => {});
     }
-    function paintMovie(data, crop, rect, units, bleed) {
-        if (!data.movie || frozen()) { releaseMovie(); return; }
-        if (!player) {
-            player = document.createElement("video");
-            player.muted = player.defaultMuted = player.loop = player.playsInline = true;
-            player.disablePictureInPicture = true;
-            player.disableRemotePlayback = true;
-            player.tabIndex = -1;
-            player.style.cssText = "position:absolute;max-width:none;max-height:none;object-fit:fill;pointer-events:none;visibility:hidden";
-            const video = player;
-            video.onplaying = () => {
-                if (player !== video) return;
-                video.style.visibility = "visible";
-                if (strip && frameRequest == null) nextFrame();
+    function paintMovie(track,data,crop,rect,units,bleed) {
+        if(!data.movie || stillFrame(track) || !rect.width || !rect.height){releaseMovie(track);return;}
+        if(!track.video && (background() || document.hidden))return;
+        if(!track.video){
+            const video=track.video=document.createElement("video");
+            video.muted=video.defaultMuted=video.loop=video.playsInline=true;
+            video.disablePictureInPicture=video.disableRemotePlayback=true;
+            video.tabIndex=-1;
+            video.style.cssText="position:absolute;max-width:none;max-height:none;object-fit:fill;pointer-events:none;visibility:hidden";
+            video.onplaying=()=>{
+                if(track.video!==video || video.paused)return;
+                track.pending=null;
+                track.retried=false;
+                track.started=true;
+                video.style.visibility="visible";
+                if(track===chatMovie && strip && frameRequest==null)nextFrame();
                 schedule();
             };
-            video.onerror = () => {
-                video.style.visibility = "hidden";
-                if (player === video) clearStrip();
-            };
-            video.preload = "none";
-            video.src = data.movie;
+            video.onwaiting=()=>{if(track.video===video)track.started=false;};
+            video.onerror=()=>movieFailed(track,video);
+            video.preload="none";
+            video.src=data.movie;
         }
-        if (player.parentNode !== chat.art) chat.art.append(player);
-        Object.assign(player.style, {
-            width: crop.width * units + "px", height: crop.height * units + "px",
-            left: (crop.x - rect.left) * units + bleed + "px",
-            top: (crop.y - rect.top) * units + bleed + "px"
+        const video=track.video;
+        if(video.parentNode!==track.layer.art)track.layer.art.append(video);
+        Object.assign(video.style,{
+            width:crop.width*units+"px",height:crop.height*units+"px",
+            left:(crop.x-rect.left)*units+bleed+"px",
+            top:(crop.y-rect.top)*units+bleed+"px"
         });
-        playWhenVisible();
+        playWhenVisible(track);
     }
-    document.addEventListener("visibilitychange", playWhenVisible);
+    document.addEventListener("visibilitychange",()=>{
+        if(!document.hidden)chatMovie.failed=sideMovie.failed=false;
+        else stopPressure();
+        movies.forEach(playWhenVisible);
+    });
     chatJoin.frame.classList.add("dragon-wallpaper-top-join");
     sideJoin.frame.classList.add("dragon-wallpaper-top-join");
     let host, current, requested, queued = 0, measured;
@@ -292,11 +497,25 @@
         element?.closest('main, [role="main"]') ??
         element?.closest("[data-app-shell-main-content-layout]");
 
+    // A palette is optional. Never turn its surface, text or diff swatches
+    // into global CSS. The live pane always decides which pair to use.
+    function appearance(day) {
+        const pair=current.workspace?.tones?.[day?"light":"dark"];
+        const hex=/^#[\da-f]{6}$/i;
+        if(pair && hex.test(pair.accent) && hex.test(pair.skill))return pair;
+    }
+    function localTone(node,name,value) {
+        if(node.style.getPropertyValue(name)===(value||""))return;
+        if(value)node.style.setProperty(name,value);
+        else node.style.removeProperty(name);
+    }
     function unmark(node, attribute) {
         node.removeAttribute(attribute);
         if(workspaceScopes.includes(attribute)){
             node.style.removeProperty("--dragon-alpha");
-            for(const key of ["data-dragon-tone","data-dragon-day","data-dragon-quiet","data-dragon-motif","data-dragon-pixel","data-dragon-budget"])node.removeAttribute(key);
+            node.style.removeProperty("--dragon-accent");
+            node.style.removeProperty("--dragon-skill");
+            for(const key of ["data-dragon-tone","data-dragon-day","data-dragon-quiet","data-dragon-motif","data-dragon-pixel","data-dragon-budget","data-dragon-panorama","data-dragon-trace"])node.removeAttribute(key);
         }
         if(attribute === attributes.scrolled) {
             node.style.removeProperty("--dragon-thread-offset");
@@ -322,7 +541,8 @@
     // hooks are installed, but the user can still opt into wallpaper dimming.
     function decorFactor(studio){
         const amount=studio?.decorIntensity;
-        return Number.isFinite(amount)?Math.min(100,Math.max(0,amount))*.01:1;
+        const intensity=Number.isFinite(amount)?Math.min(100,Math.max(0,amount))*.01:1;
+        return studio?.longRead===true?intensity*.65:intensity;
     }
     let focusWatch=false, focusBoxes=null;
     function syncFocus(){
@@ -352,16 +572,17 @@
         syncFocus();
     }
     function clearMarks(waitingFor = new Set()) {
+        stopPressure();
         watchFocus(false);
         clearHeader();
         stopOrbit();
-        releaseMovie();
         for (const layer of [chat, sidebar, chatJoin, sideJoin]) mount(layer, null);
         for (const [attribute, nodes] of styled) for (const node of nodes) unmark(node,attribute);
         // At teardown also retire hidden copies that were never mounted.
         if(styled.size)for(const copy of document.querySelectorAll(`.dragon-wallpaper-layer[data-dragon-wallpaper-owner="${layerOwner}"]`))
             discardCopy(copy);
         styled.clear();
+        style.remove();
         if(host)watchTheme();
         host = null;
         measured = null;
@@ -379,8 +600,22 @@
         }
     }
 
-    function sync() {
-        const began=performance.now();
+    // The host preference may lag a page change or differ between windows.
+    // This is DayNight.Values for this one theme, with no media or library IDs.
+    let appliedScheme;
+    function applyScheme(day) {
+        if (typeof day !== "boolean" || !current.schemes || !current.workspace) return false;
+        const values = day ? current.schemes.light : current.schemes.dark;
+        if (values === appliedScheme || !Array.isArray(values) || values.length !== 9 ||
+            !values.every(Number.isInteger)) return false;
+        appliedScheme = values;
+        const [strength,reading,readWidth,decorIntensity,zoom,x,y,portraitScale,blur]=values;
+        Object.assign(current.chat,{strength,zoom,x,y,blur});
+        Object.assign(current.workspace,{decorIntensity,portraitScale});
+        Object.assign(current,{reading,readWidth});
+        return true;
+    }
+    function sync(recheck,began=performance.now()) {
         if (queued) cancelAnimationFrame(queued);
         queued = 0;
         if (!current || (!current.chat?.enabled && !current.sidebar?.enabled) ||
@@ -435,6 +670,16 @@
         // Styling follows the existing artwork switches. A preference alone
         // must never start the wallpaper pipe, nor change a native-only pane.
         const studio = current.workspace;
+        if(studio?.boostMuted===true){
+            if(side)mark(attributes.railInk,side);
+            if(flyout)mark(attributes.railInk,flyout);
+            if(current.chat.enabled)for(const box of boxes){
+                const form=box.closest('[data-composer-placement], [data-codex-composer-root], [data-thread-scroll-footer="true"], form');
+                if(form && candidate.contains(form) && !form.querySelector(transcript))mark(attributes.utilityInk,form);
+            }
+        }
+        if(studio?.codeGuard===true && current.chat.enabled)
+            for(const thread of threads)mark(attributes.codeSheet,thread);
         const decor=decorFactor(studio);
         const decorating=studio && studio.mode!=="off" && decor>0;
         if (decorating) {
@@ -544,12 +789,25 @@
         }
         mount(chat, current.chat.enabled ? candidate : null);
         mount(sidebar, surface);
+        // Side-by-side windows can regain the foreground without ever
+        // becoming hidden. Re-arm a failed start once on that transition.
+        if(paintedBackground && !background() && !document.hidden)chatMovie.failed=sideMovie.failed=false;
+        observePressure();
+        chat.frame.toggleAttribute("data-dragon-still",frozen());
+        const railFrozen=current.mode==="independent"?frozen(sideMovie):frozen();
+        sidebar.frame.toggleAttribute("data-dragon-still",railFrozen);
+        // Read the actual chat surface once per sync, including wallpaper-only
+        // mode. The launcher's polling path never reads layout or page text.
+        const chatDay=chat.frame.isConnected ? lightSurface(chat.frame) : undefined;
+        // Reconcile decorations (including a zero-intensity side) before
+        // painting this frame. Keep requested/current, decoded art and video.
+        if (recheck!==true && applyScheme(chatDay)) return sync(true,began);
         if(decorating){
             const alpha=decor===1?"":String(+(decor*(studio.mode==="quiet"?.45:1)).toFixed(4));
             const hue=Object.hasOwn(crowns,current.crown?.hue)?current.crown.hue:"dawn";
             // Resolve all surface colors before mutating any theme markers.
             const days=new Map();
-            if(next.has(attributes.composer)||next.has(attributes.messages)||(studio.framing&&current.chat.enabled))days.set(chat.frame,lightSurface(chat.frame));
+            if(chatDay!==undefined)days.set(chat.frame,chatDay);
             if(next.has(attributes.navigation)){
                 if(sideCandidate)days.set(sidebar.frame,lightSurface(sidebar.frame));
                 if(floatingCandidate)days.set(floatingCandidate,lightSurface(floatingTone,floatingCandidate));
@@ -568,13 +826,17 @@
                         if(node.getAttribute("data-dragon-motif")!==motif)node.setAttribute("data-dragon-motif",motif);
                     }else if(node.hasAttribute("data-dragon-motif"))node.removeAttribute("data-dragon-motif");
                     node.toggleAttribute("data-dragon-pixel",studio.pixel===true);
-                    node.toggleAttribute("data-dragon-budget",frozen());
+                    // Explicit editor artwork wins over a theme's pixel band.
+                    // The corners, other panes and native edit states stay intact.
+                    node.toggleAttribute("data-dragon-trace",attr===attributes.composer && !!studio.composerMotif);
+                    node.toggleAttribute("data-dragon-budget",attr===attributes.navigation?railFrozen:frozen());
                     node.toggleAttribute("data-dragon-day",!!day);
                     node.toggleAttribute("data-dragon-quiet",studio.mode==="quiet");
-                    if(node.style.getPropertyValue("--dragon-alpha")!==alpha){
-                        if(alpha)node.style.setProperty("--dragon-alpha",alpha);
-                        else node.style.removeProperty("--dragon-alpha");
-                    }
+                    node.toggleAttribute("data-dragon-panorama",attr===attributes.composer && !studio.framing && !current.chat.duo);
+                    const colors=appearance(day);
+                    localTone(node,"--dragon-accent",colors?.accent);
+                    localTone(node,"--dragon-skill",colors?.skill);
+                    localTone(node,"--dragon-alpha",alpha);
                 }
             }
         }
@@ -612,7 +874,7 @@
         };
         if (shared && chat.frame.isConnected) {
             const bounds = { left, top, width, height, right: left + width, bottom: top + height };
-            const crop = compose(current.chat, bounds, true);
+            const crop = compose(current.chat, bounds, true, chatRect);
             const fade = edgeFades(current.chat, crop, bounds, menuEdge, Math.max(chatRect.top, sideRect?.top ?? chatRect.top));
             paint(chat, current.chat, chatRect, crop, fade);
             if (sidebar.frame.isConnected) paint(sidebar, sidePicture, sideRect, crop, fade);
@@ -636,13 +898,21 @@
                 if (sideJoinRect) paint(sideJoin, sidePicture, sideJoinRect, crop, fade);
             }
         }
+        const elapsed=performance.now()-began;
+        paintedReduced=motion.matches;
+        paintedBackground=background();
+        measured.DragonPaintMs=Number.isFinite(elapsed)?Math.max(0,Math.round(elapsed*10)/10):0;
         if(studio?.energyMetrics){
             measured.PaintCount=++paintCount;
-            measured.RenderMs=Math.round(performance.now()-began);
-            measured.Economy=frozen();
+            measured.RenderMs=Math.round(measured.DragonPaintMs);
+            measured.Economy=saving();
+            measured.MotionReason=motionReason();
         }
-        return { applied: chat.frame.isConnected && !!style.sheet,
+        if(measured.ChatPainted && typeof chatDay==="boolean")measured.DragonDay=chatDay;
+        const result={ applied: chat.frame.isConnected && !!style.sheet,
             sidebar: (sidebar.frame.isConnected || !!floatingCandidate) && !!style.sheet };
+        if(studio?.energyMetrics)result.MotionReason=measured.MotionReason;
+        return result;
     }
 
     function findFlyout(navs, dock, chatBounds) {
@@ -690,7 +960,8 @@
         }
     }
     function mount(layer, target) {
-        if (!target && layer === chat) releaseMovie();
+        if (!target && layer===chat)releaseMovie(chatMovie);
+        if (!target && layer===sidebar)releaseMovie(sideMovie);
         if (!target) {
             layer.frame.remove();
             // Detached CSS backgrounds can retain multi-megabyte data URLs.
@@ -736,8 +1007,20 @@
         return layer.frame.getBoundingClientRect();
     }
 
-    function compose(picture, rect, shared = false) {
+    function compose(picture, rect, shared = false, pane = rect) {
         const { width, height } = picture.dimensions;
+        if (picture.duo === true) {
+            // Luna and Sol share one continuous frame. Protect both profiles
+            // from the divider and from each other at very tall/wide ratios.
+            const a=width/height, zoom=(picture.zoom ?? 100)/100;
+            const w=Math.min(Math.max(rect.width,rect.height*a)*zoom,pane.width*1.50,rect.height*a*1.32);
+            const h=w/a;
+            const x=rect.left+(rect.width-w)*(picture.x ?? 50)/100;
+            const y=rect.top+(rect.height-h)*(picture.y ?? 50)/100;
+            return {width:w,height:h,duo:rect,
+                x:Math.max(pane.left+pane.width*.035-w*.20,Math.min(x,pane.right-pane.width*.035-w*.80)),
+                y:Math.max(rect.top+rect.height*.08-h*.14,Math.min(y,rect.bottom-rect.height*.06-h*.70))};
+        }
         const scale = (shared || picture.fit !== "contain" ? Math.max : Math.min)(
             rect.width / width, rect.height / height) * (picture.zoom ?? 100) / 100;
         const w = width * scale, h = height * scale;
@@ -799,11 +1082,13 @@
             tint = sampleColor(picture, crop, bounds.left, bounds.right, menuEdge.top + topDepth * .45);
         }
         const lower = sampleColor(picture, crop, bounds.left, bounds.right, bounds.bottom - bottomDepth * .38);
+        // Keep context labels readable above Luna's ivory coat.
+        const blend = picture.duo && picture.fadeMode==="auto" ? Math.min(18,picture.strength) : picture.strength;
         return {
             start: menuEdge.top, top: Math.max(menuEdge.top, paneTop), bottom: bounds.bottom, topDepth, bottomDepth,
             chromeColor: menuEdge.color,
             topColor: `color-mix(in srgb, ${surface} 89%, ${tint})`,
-            bottomColor: `color-mix(in srgb, ${surface} ${100 - picture.strength}%, ${lower})`
+            bottomColor: `color-mix(in srgb, ${surface} ${100 - blend}%, ${lower})`
         };
     }
 
@@ -811,6 +1096,7 @@
     // wallpaper's negative stacking context; no hit testing, drag region,
     // editable field or text node is touched.
     const crowns = {
+        duet:[["#C4B1F4","#FF7054","#FFE081"],["#5D419B","#B83124","#8D5014"]],
         petal:[["#E577A1","#FFA1AC","#FFE0B3"],["#AD3967","#BF4B5E","#8B502B"]],
         lagoon:[["#299E94","#64D7CD","#B2F8DC"],["#146F6A","#187578","#27634C"]],
         ember:[["#D96B3A","#FFAB5F","#FFE89F"],["#A9461C","#AE5731","#875511"]],
@@ -834,11 +1120,30 @@
         paper:"M-9-1L9-7L3 7L-1 1L9-7L-3 5V1Z",pixel:"M-7-5L-2 0L-7 5M1 5H8",
         classic:"M0-7Q1 0 8 0Q1 0 0 7Q-1 0-8 0Q-1 0 0-7Z"
     };
+    // One eclipse seal for both the standalone ornament and the double track.
+    function duetSeal(ctx,x,y,scale,tint,sun,metal) {
+        ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+        ctx.globalAlpha=1;
+        ctx.fillStyle=tint;
+        ctx.fill(new Path2D("M-1-8.2C-12-8.1-12 7.3-1 7.9C-6 4.6-6-4.8-1-8.2Z"));
+        ctx.translate(3.8,.5);
+        const disc=ctx.createLinearGradient(-3,-4,3,4);
+        disc.addColorStop(0,metal);disc.addColorStop(.72,sun);
+        ctx.fillStyle=disc;ctx.beginPath();ctx.arc(0,0,5.1,0,2*Math.PI);ctx.fill();
+        ctx.beginPath();
+        for(let i=-4;i<=4;i++){
+            const a=i*Math.PI/8, r=i%2===0?8.7:7.6;
+            ctx.moveTo(Math.cos(a)*6.5,Math.sin(a)*6.5);ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+        }
+        line(ctx,metal,.96,.95);
+        ctx.restore();
+    }
     function pinArt(ctx,id,x,y,paper,tint,metal){
         ctx.save();
         ctx.translate(x,y);
         ctx.globalAlpha=.94;ctx.fillStyle=paper;ctx.strokeStyle=tint;ctx.lineWidth=1;
         ctx.beginPath();ctx.roundRect(-21,-8,42,16,id==="pixel"?2:8);ctx.fill();ctx.stroke();
+        if(id==="duet"){duetSeal(ctx,-1,0,.78,tint,metal,metal);ctx.restore();return;}
         ctx.scale(.74,.74);ctx.strokeStyle=metal;ctx.lineCap="round";ctx.lineJoin="round";ctx.lineWidth=1.75;
         const path=new Path2D(pins[id]||pins.classic);
         const count=id==="sakura"?5:id==="crystal"?3:1;
@@ -852,7 +1157,7 @@
     }
     function headerTarget(candidate, bounds, overlapFade) {
         const config = current.crown;
-        if(!current.chat.enabled || !config?.level || !["aurora","lunar","line"].includes(config.design)) return;
+        if(!current.chat.enabled || !config?.level || !["aurora","lunar","line","syzygy"].includes(config.design)) return;
         const scale = bounds.height / candidate.clientHeight || 1;
         // Exclude nested articles, source diffs, search panels and transcripts.
         for (const node of candidate.querySelectorAll("[data-page-toolbar], [data-app-shell-header], :scope > header, :scope > [role=toolbar]")) {
@@ -872,6 +1177,48 @@
             return {height:px>=32 && px<=84 ? px : 46};
         }
     }
+    function paintSyzygy(ctx,w,h,motif,bright,tint,sun,metal,colors){
+        const x=Math.round(w*.62), y=h-2.5, gap=w<420 ? 0 : w<540 ? 15 : 22;
+        const pen=ctx.createLinearGradient(0,0,w,0);
+        for(const [at,c] of [[0,tint+"00"],[.15,tint+"92"],[.55,tint],[.62,metal],[.7,sun],[.96,sun+"69"],[1,sun+"00"]])
+            pen.addColorStop(at,c);
+        // The two inks meet only at the seal. The ribbon never crosses
+        // the title baseline and all the engraving stays non-interactive.
+        ctx.save();
+        ctx.translate(x,y);ctx.scale(Math.min(w*.24,220),14);
+        light(ctx,-.44,0,.98,colors?.accent||tint,.22);light(ctx,.49,0,.85,colors?.skill||sun,.22);
+        ctx.restore();
+        ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(x-gap,y);
+        ctx.moveTo(x+gap,y);ctx.lineTo(w,y);
+        line(ctx,pen,.97,1.15);
+        if(!gap)return;
+        if(w>=540){
+            ctx.beginPath();
+            ctx.moveTo(w*.063,y+3);
+            ctx.bezierCurveTo(w*.21,y-13,w*.42,y+6,x-gap,y-3);
+            ctx.moveTo(x+gap,y+3);
+            ctx.bezierCurveTo(w*.72,y+9,w*.83,y-5,w*.972,y-2);
+            line(ctx,pen,.76,.88);
+            ctx.beginPath();
+            ctx.moveTo(w*.21,y-1);
+            ctx.bezierCurveTo(w*.41,y-8,x-56,y+9,x-gap,y+2);
+            ctx.moveTo(x+gap,y-2);
+            ctx.bezierCurveTo(x+72,y-13,w*.8,y+7,w*.94,y+2);
+            line(ctx,pen,.55,.72);
+            for(const side of [-1,1]){
+                ctx.beginPath();
+                for(let i=1;i<=9;i++){
+                    const at=x+side*(gap+i*6);
+                    ctx.moveTo(at,y);ctx.lineTo(at,y+side*(i%4===0?4.5:2));
+                }
+                line(ctx,side<0?tint:metal,.79,.9);
+            }
+            spark(ctx,w*.28,y-3,3,tint,.88);
+            spark(ctx,w*.835,y+2,2.7,metal,.93);
+        }
+        if(motif && motif!=="duet")pinArt(ctx,motif,x,y,bright?"#fff9e9":"#1c142e",tint,metal);
+        else duetSeal(ctx,x-2,y,w<540 ? .88 : 1.26,tint,sun,metal);
+    }
     function paintHeader(target) {
         if(!target || !chat.frame.isConnected) { clearHeader(); return; }
         const {design,hue,level} = current.crown;
@@ -889,7 +1236,8 @@
         const motif=studio && studio.mode!=="off" && decorFactor(studio)>0 && w>=540
             ? (studio.pixel && !studio.headerMotif?"pixel":currentMotif(studio.headerMotif)) : null;
         // Intensity only affects the composite. Keep the decoration static.
-        const stamp=[w,h,density,design,hue,getComputedStyle(canvas).color,motif].join("|");
+        const bright=lightSurface(canvas),colors=appearance(bright);
+        const stamp=[w,h,density,design,hue,canvas.surfaceColor,motif,colors?.accent,colors?.skill].join("|");
         if(!w || canvas.stamp===stamp)return;
         canvas.stamp=stamp;
         canvas.width=Math.ceil(w*density);canvas.height=Math.ceil((h+18)*density);
@@ -897,8 +1245,8 @@
         const ctx=canvas.getContext("2d");
         if(!ctx)return;
         ctx.setTransform(canvas.width/w,0,0,canvas.height/(h+18),0,0);
-        const bright=lightSurface(canvas);
         const [tint,second,metal]=(Object.hasOwn(crowns,hue)?crowns[hue]:crowns.dawn)[bright?1:0];
+        if(design==="syzygy")return paintSyzygy(ctx,w,h,motif,bright,tint,second,metal,colors);
         const dark = bright ? "#5B456E" : "#0C0A20";
         const edge = h-1.5, offset=design==="lunar" ? .62 : .70;
         const x=Math.round(w*offset);
@@ -916,13 +1264,14 @@
         if(accent){
             ctx.save();ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
             wash(0,h,[[0,tint+"00"],[.62,tint+"21"],[1,tint+"53"]],bright ? .73 : .95);
-            haze(x,h*.95,w*.44,h*.95,second,bright ? .28 : .35);
-            haze(w*.27,h,w*.39,h*1.28,tint,bright ? .23 : .37);
+            haze(x,h*.95,w*.44,h*.95,colors?.skill||second,bright ? .28 : .35);
+            haze(w*.27,h,w*.39,h*1.28,colors?.accent||tint,bright ? .23 : .37);
             ctx.restore();
             wash(h,h+16,[[0,dark+"4C"],[1,dark+"00"]],bright ? .4 : .6);
         }
         const contour=ctx.createLinearGradient(0,0,w,0);
-        for(const [p,c] of [[0,tint+"00"],[.08,tint+"47"],[.32,tint+"D9"],[.53,second+"B1"],[offset,metal],[.91,tint+"85"],[1,tint+"00"]])contour.addColorStop(p,c);
+        const rim=colors?.accent||tint;
+        for(const [p,c] of [[0,tint+"00"],[.08,rim+"47"],[.32,tint+"D9"],[.53,second+"B1"],[offset,metal],[.91,rim+"85"],[1,tint+"00"]])contour.addColorStop(p,c);
         ctx.beginPath();ctx.moveTo(0,edge);ctx.lineTo(w,edge);line(ctx,contour,.96);
         if(motif)pinArt(ctx,motif,w*.53,edge+1,bright?"#f9f9ff":"#171629",tint,metal);
         if(!accent || w<420) return;
@@ -1022,9 +1371,10 @@
         clearTimeout(orbitTimer);
         orbitTimer = 0;
         if (!orbit?.isConnected || document.hidden || forcedColors.matches || orbit.width < 2 || orbit.height < 2) return;
+        const player=chatMovie.video;
         const time = player?.readyState >= 2 && !player.error && Math.abs(player.duration - 16) < .1
             ? player.currentTime : performance.now() / 1000;
-        const frame = frozen() ? 5.5 : time % 16;
+        const frame = stillFrame() ? 5.5 : background() ? (orbit.lastFrame ?? 5.5) : time % 16;
         if (frame !== orbit.lastFrame) {
             const context = orbit.getContext("2d", { alpha: false });
             if (!context) return;
@@ -1032,7 +1382,7 @@
             orbit.lastFrame = frame;
         }
         if (frozen()) chart = null;
-        else orbitTimer = setTimeout(tickOrbit, 1000 / (document.hasFocus() ? 24 : 12));
+        else orbitTimer = setTimeout(tickOrbit, 1000 / (document.hasFocus() ? 24 : current?.workspace?.autoMotion===true ? 8 : 12));
     }
     // The engraved chart, atmosphere and guide stars never move. Keep one
     // unmounted backing plate per viewport, restoring only the two moving ends.
@@ -1286,12 +1636,14 @@
         layer.gradient = layer.mask = null;
     }
 
+    const readLevel=()=>Math.max(current.workspace?.longRead===true?90:0,current.reading??0);
+    const readSpan=()=>Math.max(current.workspace?.longRead===true?72:0,current.readWidth??58);
     function readingMask(width, strength) {
         // Match StudioPreview.Paint. When text reaches the margins, carry
         // the user's protection to the edges. Leave the sides of a wide
         // panorama exposed and soften only the transition on strong images.
-        const protect = (current.reading ?? 0) / 100;
-        const rim = (100 - (current.readWidth ?? 58)) / 2;
+        const protect = readLevel()/100;
+        const rim = (100-readSpan())/2;
         const narrow = Math.max(0, Math.min(1, (1160 - width) / 360));
         const edge = protect * .94 * narrow * (2 - narrow);
         const shoulder = edge + (protect - edge) * (.5 + Math.max(0, Math.min(.3, (strength - 50) / 100)));
@@ -1306,7 +1658,7 @@
     // Keep the actual image aspect ratio. Short windows and narrow panes
     // fall back to the user's regular framing and reading protection.
     function portraitFrame(picture, rect, units, bleed) {
-        if (!current.workspace?.framing || picture.data.movie) return;
+        if (!current.workspace?.framing || picture.data.movie || picture.duo) return;
         const w=rect.width*units, h=rect.height*units;
         const aspect=picture.dimensions.width/picture.dimensions.height;
         if(w<1000 || h<450 || aspect<1.28 || aspect>2.6)return;
@@ -1318,10 +1670,10 @@
         const top=(h-height)*.48;
         const x=w-width+bleed, y=top+bleed;
         const fit=Math.min(1,Math.max(0,(w-970)/230));
-        const protect=(current.reading??0)*.01;
+        const protect=readLevel()*.01;
         const ramp=1-protect*(1-fit*.24);
         const mid=(1-protect)*(1-protect*.62);
-        const end=Math.max(x+width*.33,w-Math.min(lane,w*(100-(current.readWidth??58))*.005)+bleed);
+        const end=Math.max(x+width*.33,w-Math.min(lane,w*(100-readSpan())*.005)+bleed);
         const edge=Math.min(width*.15,lane*.38,w+bleed-end);
         const horizontal="linear-gradient(90deg, transparent "+x+"px, rgba(0,0,0,"+
             mid+") "+(x+width*.33)+"px, rgba(0,0,0,"+mid+") "+end+
@@ -1336,7 +1688,7 @@
     /* dragon:motif-library */
     function currentMotif(preference){
         const id=preference??current?.workspace?.motif;
-        return id==="sakura" || id==="ripple" || id==="leaf" || id==="crystal" || id==="voyage" || id==="radio" || id==="luna" || id==="soda" || id==="koi" || id==="kite" || id==="paper" ? id : "";
+        return id==="sakura" || id==="ripple" || id==="leaf" || id==="crystal" || id==="voyage" || id==="radio" || id==="luna" || id==="soda" || id==="koi" || id==="kite" || id==="paper" || id==="duet" ? id : "";
     }
     function skyChart(iris,glow,gilt,strength){
         const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 540">'+
@@ -1371,9 +1723,10 @@
         const level=framed && style!=="off" ? picture.strength*.01*(style==="quiet"?.45:1)*decorFactor(current.workspace) : 0;
         const tint=Object.hasOwn(crowns,hue)?crowns[hue]:crowns.dawn;
         const [first,second,accent]=tint[layer.frame.bright?1:0];
+        const colors=appearance(layer.frame.bright);
         const detail=level && framed.margin>=150;
         const motif=currentMotif();
-        const stamp=level?[motif,first,second,level,framed.height,detail&&framed.margin].join("/"):"";
+        const stamp=level?[motif,first,second,level,framed.height,detail&&framed.margin,colors?.accent,colors?.skill].join("/"):"";
         if(layer.ambience===stamp)return;
         layer.ambience=stamp;
         if(!level) { layer.frame.style.background="";return; }
@@ -1386,8 +1739,8 @@
         const layers=[
             ring(99,47,1,49),ring(99,47,1.033,21),
             "radial-gradient(ellipse 38% 70% at 100% 47%,"+tone(first,40)+",transparent)",
-            "radial-gradient(ellipse 32% 47% at 98% 77%,"+tone(second,18)+",transparent)",
-            "radial-gradient(ellipse 23% 63% at 0% 12%,"+tone(first,16)+",transparent)",
+            "radial-gradient(ellipse 32% 47% at 98% 77%,"+tone(colors?.skill||second,18)+",transparent)",
+            "radial-gradient(ellipse 23% 63% at 0% 12%,"+tone(colors?.accent||first,16)+",transparent)",
             "radial-gradient(ellipse 53% 21% at 30% 100%,"+tone(accent,9)+",transparent)"
         ];
         if(detail){
@@ -1398,6 +1751,19 @@
         layer.frame.style.background=layers.join(",");
     }
 
+    function pairMask(base, rect, crop, units, bleed) {
+        const masks=[base], bounds=crop.duo;
+        function feather(orientation, start, length, min, max, inset, fraction) {
+            const stops=[];
+            const at=p=>((start-inset+length*p)*units+bleed).toFixed(2)+"px";
+            if (start>min+.25) stops.push("transparent "+at(0),"black "+at(fraction));
+            if (start+length<max-.25) stops.push("black "+at(1-fraction),"transparent "+at(1));
+            if (stops.length) masks.push("linear-gradient("+orientation+","+stops.join(",")+")");
+        }
+        feather("90deg", crop.x,crop.width,bounds.left,bounds.right,rect.left,.07);
+        feather("180deg",crop.y,crop.height,bounds.top,bounds.bottom,rect.top,.12);
+        return masks.join(",");
+    }
     function paint(layer, picture, rect, crop, fade) {
         const art = layer.art.style;
         const units = parseFloat(getComputedStyle(layer.frame).width) / rect.width || 1;
@@ -1406,18 +1772,21 @@
             art.backgroundImage = `url("${picture.data.poster || picture.data}")`;
             layer.data = picture.data;
         }
-        if (layer === chat) paintMovie(picture.data, crop, rect, units, bleed);
+        if(layer===chat)paintMovie(chatMovie,picture.data,crop,rect,units,bleed);
+        if(layer===sidebar && current.mode==="independent")
+            paintMovie(sideMovie,picture.data,crop,rect,units,bleed);
         if (layer === sidebar && current.mode === "shared" && picture.data.movie)
             updateStrip(rect, crop, units, bleed);
         art.opacity = picture.strength / 100;
         const alpha = 1 - (current.frost ?? 0) * .0036;
         const framed=layer===chat && portraitFrame(picture,rect,units,bleed);
         portraitAtmosphere(layer,picture,framed);
-        const mask = framed ? framed.mask : (layer === chat || layer === chatJoin)
+        const baseMask = framed ? framed.mask : (layer === chat || layer === chatJoin)
             ? readingMask(rect.width * units, picture.strength)
             : "linear-gradient(rgba(0,0,0,"+alpha+"),rgba(0,0,0,"+alpha+"))";
+        const mask=crop.duo ? pairMask(baseMask,rect,crop,units,bleed) : baseMask;
         if (layer.mask !== mask) {
-            art.maskImage = mask; art.maskComposite = framed ? "intersect" : ""; layer.mask = mask;
+            art.maskImage = mask; art.maskComposite = framed || crop.duo ? "intersect" : ""; layer.mask = mask;
         }
         art.filter = picture.blur ? `blur(${picture.blur}px)` : "";
         art.inset = `-${bleed}px`;
@@ -1432,7 +1801,11 @@
         // The portrait fades to the native surface before it reaches the
         // footer. A full-strength panorama sample would leave a separate band.
         const footerColor=framed?"color-mix(in srgb,"+surface+" 87%,"+fade.bottomColor+")":fade.bottomColor;
-        const wash = `linear-gradient(to bottom,
+        // The thin project strip uses subdued native text. Keep that final
+        // line on the same base as the controls, even above a bright coat.
+        const footing = crop.duo && (layer===chat || layer===sidebar)
+            ? `linear-gradient(to top, ${surface} ${bottom*units+36}px, transparent ${bottom*units+70}px),` : "";
+        const wash = footing+`linear-gradient(to bottom,
             ${fade.chromeColor} ${start * units}px,
             ${join}
             color-mix(in srgb, ${fade.chromeColor} 60%, ${fade.topColor}) ${(top + 24) * units}px,
@@ -1454,9 +1827,18 @@
             queued = requestAnimationFrame(sync);
     };
     motion.addEventListener("change", () => {
-        if (frozen()) releaseMovie();
+        if(motion.matches)stopPressure();
+        for(const track of movies)if(stillFrame(track))releaseMovie(track);
         schedule();
     });
+    function windowFocusChanged(){
+        if(current?.workspace?.motionPolicy!=="foreground")return;
+        if(background())stopPressure();
+        movies.forEach(playWhenVisible);
+        schedule();
+    }
+    window.addEventListener("blur",windowFocusChanged);
+    window.addEventListener("focus",windowFocusChanged);
     const resize = new ResizeObserver(schedule);
     const inlineTags = new Set(["SPAN", "BR", "CODE", "STRONG", "EM", "B", "I"]);
     const shellClasses = `${transcript}, ${composer}, ${dockParts}`;
@@ -1515,8 +1897,18 @@
     window.addEventListener("hashchange", schedule);
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
     const themeObserver = new MutationObserver(schedule);
-    const themeAttributes = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color-mode"] };
+    const themeAttributes = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color-mode", "data-color-scheme", "data-appearance"] };
     let themeRoots = new Set();
+    // A CSS transition can still expose the old color on the first frame.
+    // Re-sample only our surfaces and shell roots when that transition settles.
+    function finishTheme(event) {
+        const node=event.target;
+        if ((node===chat.frame || node===sidebar.frame || node===headerCanvas || themeRoots.has(node)) &&
+            !event.pseudoElement && ["color","background-color","--color-surface","--color-text-foreground"].includes(event.propertyName))
+            schedule();
+    }
+    document.addEventListener("transitionend", finishTheme);
+    document.addEventListener("transitioncancel", finishTheme);
     function watchTheme(...panes) {
         // Watch inherited colors only on the hosts and their ancestry. A
         // subtree style/class observer would also see every streamed token.
@@ -1602,7 +1994,25 @@
         }
         return {...measured,TaskSession:session,TaskWaiting:waiting,TaskFocused:document.hasFocus()};
     }
+    function sampleMotion(){
+        if(!measured)return;
+        // Only count this instance's actual media elements. Other webviews,
+        // transcript media and hardware decoder usage are outside this scope.
+        const visible=!document.hidden && !forcedColors.matches;
+        measured.DragonVisible=visible;
+        measured.DragonFocused=visible && document.hasFocus();
+        let videos=0,running=0;
+        for(const track of movies)if(track.video?.isConnected){
+            videos++;
+            if(visible && moviePlaying(track) && !frozen(track))running++;
+        }
+        measured.DragonVideos=videos;
+        measured.DragonPlaying=running>0;
+        measured.DragonPlayingCount=running;
+        if(current?.workspace?.energyMetrics)measured.MotionReason=motionReason();
+    }
     function layout() {
+        sampleMotion();
         if (!current || document.hidden || forcedColors.matches) return measured;
         if (pendingDecode && requested === current && performance.now() >= pendingDecode.due && !isDotPage()) {
             const next = { ...current };
@@ -1613,13 +2023,17 @@
             void globalThis[key].set(next, pendingDecode).catch(() => {});
         }
         if (!current.chat?.enabled && !current.sidebar?.enabled) return withTraySignal();
-        if (!measured || !style.isConnected || !style.sheet || !host?.isConnected || missingScope() ||
+        // Chromium can coalesce a quick pair of media or window changes.
+        // Reconcile against the last actual paint on the normal status path,
+        // even if no second change event arrived to restore the video.
+        if (!measured || paintedReduced!==motion.matches || paintedBackground!==background() ||
+            !style.isConnected || !style.sheet || !host?.isConnected || missingScope() ||
             (current.chat.enabled && (chat.frame.parentNode !== host || missingPaint(chat) || !host.hasAttribute(attributes.host))) ||
             (measured.SidebarPainted && (!sidebar.frame.isConnected || missingPaint(sidebar))) ||
             (headerCanvas && headerCanvas.parentNode!==chat.wash) || (orbit && !orbit.isConnected) || (strip && !strip.canvas.isConnected) ||
-            (player && player.parentNode !== chat.art)) {
-            if (!queued) sync();
-        } else if (player?.paused && !player.error && !frozen()) playWhenVisible();
+            movies.some(({video,layer})=>video && video.parentNode!==layer.art)) {
+            if (!queued) {sync();sampleMotion();}
+        }else for(const track of movies)if(track.video?.paused && !track.video.error && !frozen(track))playWhenVisible(track);
         return withTraySignal();
     }
     document.addEventListener("visibilitychange", () => {
@@ -1627,6 +2041,7 @@
         else if (queued) { cancelAnimationFrame(queued); queued = 0; }
     });
     globalThis[key] = {
+        revision,
         layout,
         async set(next, retry) {
             requested = next;
@@ -1681,15 +2096,13 @@
             if (failed.length && round < 2) {
                 pendingDecode = { failed, round, due: performance.now() + (round ? 6000 : 1500) };
             }
-            if (current?.chat?.data !== next.chat?.data || !next.chat?.enabled) {
-                releaseMovie();
-                for (const layer of [chat, chatJoin, sidebar, sideJoin]) {
-                    if (layer.data?.movie) {
-                        layer.data = null;
-                        layer.art.style.backgroundImage = "";
-                    }
-                }
+            for(const track of movies){
+                const picture=next[track.key];
+                if(!picture?.enabled || current?.[track.key]?.data!==picture.data ||
+                    (track===sideMovie && next.mode!=="independent"))releaseMovie(track);
+                track.failed=false;
             }
+            appliedScheme=undefined;
             current = next;
             // If hidden during a retry, keep the result and the bounded retry
             // count. visibilitychange schedules the first visible paint.

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Controls;
@@ -8,8 +9,12 @@ using Shapes=System.Windows.Shapes;
 
 sealed partial class DragonStudio
 {
-    static readonly string[] motifNames={"星翼","月相","星弦","经典"};
-    static readonly string[] toneLabels={"晨金","月紫","冰川","蔷薇","樱粉","雨青","枫糖","雪蓝"};
+    static readonly string[] motifNames={"星翼","月相","星弦","经典","日月同辉"};
+    static readonly string[] toneLabels={"晨金","月紫","冰川","蔷薇","樱粉","雨青","枫糖","雪蓝","日月双色"};
+    // Keep the palette and cache indices stable. Both pickers lead with the
+    // new paired artwork so it remains visible in a short window.
+    static readonly int[] crownOrder=Enumerable.Range(0,CrownArt.Styles.Length)
+        .OrderBy(i=>CrownArt.Styles[i]=="syzygy"?0:1).ToArray();
     CrownBand crownSample;
     Border crownDetail;
     TextBlock sampleName;
@@ -33,18 +38,19 @@ sealed partial class DragonStudio
         detailScale.IsEnabled=enabled||example;
         sampleFlash.IsEnabled=enabled&&!comparing&&o.Glint&&SystemParameters.ClientAreaAnimation;
         if(!sampleFlash.IsEnabled){crownSample.StopFlash();preview.StopFlash();}
-        string fill=Contrast?"contrast":preview.Palette.Get(darkPreview,"surface");
+        string fill=Contrast?"contrast":preview.Palette.Get(preview.Dark,"surface");
         if(sampleSurface==fill)return;
         sampleSurface=fill;
         var paper=Contrast?surface:B(fill);
         crownDetail.Background=paper;
         var c=((SolidColorBrush)paper).Color;
-        bool light=.213*c.R+.715*c.G+.072*c.B>140;
-        sampleName.Foreground=Contrast?ink:light?B("#372E4C"):B("#F3EBFF");
-        foreach(var button in new[]{detailScale,sampleFlash}){
-            button.Foreground=sampleName.Foreground;
-            button.Background=Contrast?soft:B(light?"#12524485":"#1CFFFFFF");
-        }
+        bool light=CrownArt.OnLight(c);
+        crownSample.LightSurface=light;
+        sampleName.Foreground=Contrast?ink:CrownArt.LabelInk(c,(SolidColorBrush)B(light?"#372E4C":"#F3EBFF"));
+        var buttonFill=Contrast?soft:B(light?"#12524485":"#1CFFFFFF");
+        var buttonInk=Contrast?ink:CrownArt.LabelInk(c,(SolidColorBrush)sampleName.Foreground,(SolidColorBrush)buttonFill);
+        detailScale.Foreground=sampleFlash.Foreground=buttonInk;
+        detailScale.Background=sampleFlash.Background=buttonFill;
     }
     Border Detail(){
         var grid=new DockPanel();
@@ -97,17 +103,17 @@ sealed partial class DragonStudio
         Flag("启用顶栏装饰",o.TopLight==true,v=>o.TopLight=v,true);
         if(o.TopLight==true){
             Heading("纹样");
-            for(int i=0;i<CrownArt.Styles.Length;i++){
+            foreach(int i in crownOrder){
                 string style=CrownArt.Styles[i];
                 var b=Btn("",()=>PickCrown(style,o.CrownHue));
                 b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 b.Margin=new Thickness(0,0,4,5);b.Padding=new Thickness(11,5,9,5);
                 var line=new DockPanel();
-                var label=new TextBlock{Text=motifNames[i],Width=48,VerticalAlignment=VerticalAlignment.Center};
+                var label=new TextBlock{Text=motifNames[i],Width=66,VerticalAlignment=VerticalAlignment.Center};
                 Add(line,label,Dock.Left);
                 var check=Symbol("\uE73E",12);check.Width=16;
                 Add(line,check,Dock.Right);
-                var sample=new CrownBand{Height=26,Margin=new Thickness(0,0,9,0)};
+                var sample=new CrownBand{Height=26,Margin=new Thickness(0,0,9,0),LightSurface=!o.DarkStudio};
                 syncChoices+=delegate{
                     bool chosen=style==o.Crown;
                     check.Visibility=chosen?Visibility.Visible:Visibility.Hidden;
@@ -120,7 +126,7 @@ sealed partial class DragonStudio
             }
             if(o.Crown!="classic"){
                 Heading("配色");
-                var choices=new UniformGrid{Columns=4,Margin=new Thickness(0,0,0,3)};
+                var choices=new UniformGrid{Columns=3,Margin=new Thickness(0,0,0,3)};
                 for(int i=0;i<CrownArt.Hues.Length;i++){
                     string hue=CrownArt.Hues[i];
                     var b=Btn("",()=>PickCrown(o.Crown,hue));
@@ -129,7 +135,8 @@ sealed partial class DragonStudio
                     var stack=new StackPanel();
                     var dots=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
                     foreach(Color color in new[]{pigment.Shadow,pigment.Body,pigment.Gold}){
-                        dots.Children.Add(new Shapes.Ellipse{Width=15,Height=15,Stroke=surface,Fill=new SolidColorBrush(color),
+                        dots.Children.Add(new Shapes.Ellipse{Width=15,Height=15,Stroke=Contrast?ink:
+                            !o.DarkStudio&&color==pigment.Gold?new SolidColorBrush(pigment.Foil(true)):surface,Fill=new SolidColorBrush(color),
                             Margin=new Thickness(dots.Children.Count==0?0:-4,0,0,4)});
                     }
                     stack.Children.Add(dots);stack.Children.Add(new TextBlock{Text=toneLabels[i],FontSize=12,HorizontalAlignment=HorizontalAlignment.Center});

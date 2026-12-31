@@ -72,9 +72,12 @@ sealed class DragonMenu : ContextMenuStrip
         protected override void OnClick(EventArgs e) { }
     }
     readonly Masthead brand = new Masthead { Text = "Codex Dragon", AccessibleRole = AccessibleRole.StaticText };
-    readonly ToolStripMenuItem focus,primary, native, previewItem, glasses, login, exit;
+    readonly ToolStripMenuItem focus,primary, native, previewItem, clientMode, glasses, login, exit;
+    static readonly string[] clientModes={"light","dark","system"};
+    static readonly string[] clientLabels={"浅色","深色","跟随系统"};
+    static readonly string[] clientIcons={"\uE706","\uE708","\uE7F4"};
     readonly MenuArt art;
-    string modeText = "", rayText = "";
+    string modeText = "", rayText = "", clientText = "";
     float scale;
     Font body, emphasis, title, detail, glyph;
     bool darkMode, highContrast, compact;
@@ -84,6 +87,7 @@ sealed class DragonMenu : ContextMenuStrip
     bool quiet;
     public Action FocusAction;
     public Action TasksAction;
+    public Action<string> ClientModeAction;
     public void SetLook(string tone,bool paused){
         hue=tone;quiet=paused;
         focus.Checked=paused;
@@ -112,8 +116,19 @@ sealed class DragonMenu : ContextMenuStrip
         Items.Add(new ToolStripSeparator());
         focus=Entry("专注阅读","\uE890",delegate{if(FocusAction!=null)FocusAction();});
         Entry("外观设置", "\uE713", () => settings(0));
+        clientMode=Entry("Codex 外观","\uE793",null);
+        for(int i=0;i<clientModes.Length;i++){
+            string mode=clientModes[i];
+            var option=new ToolStripMenuItem(clientLabels[i]){
+                Name=mode,AccessibleName=clientLabels[i],AccessibleDescription="立即保存到 Codex 桌面端，不更改 Windows 设置。"
+            };
+            // Keep the old checkmark until the saved file has been read back.
+            option.Click+=delegate{if(ClientModeAction!=null)ClientModeAction(mode);};
+            clientMode.DropDownItems.Add(option);
+        }
         Entry("聊天设计", "\uE8BD", () => settings(8));
         Entry("主题管家", "\uE823", () => settings(9));
+        Entry("优化中心", "\uE9D2", () => settings(DragonStudio.OptimizePage));
         Entry("自由搭配", "\uE790", () => settings(10));
         previewItem = Entry("预览片头", "\uE768", preview);
         Items.Add(new ToolStripSeparator());
@@ -124,6 +139,7 @@ sealed class DragonMenu : ContextMenuStrip
         exit = Entry("退出龙娘工具", "\uE8BB", quit);
         SetMetrics();
         RefreshGlasses();
+        SetClientMode(null);
         UpdateState(false, false, "off");
     }
 
@@ -152,7 +168,7 @@ sealed class DragonMenu : ContextMenuStrip
     {
         var point = Cursor.Position;
         float dpi = MonitorScale(point);
-        bool dense = Screen.FromPoint(point).WorkingArea.Height < 580 * dpi;
+        bool dense = Screen.FromPoint(point).WorkingArea.Height < 700 * dpi;
         bool contrast = SystemInformation.HighContrast;
         if (scale == dpi && compact == dense && highContrast == contrast) return;
         scale = dpi;
@@ -170,6 +186,7 @@ sealed class DragonMenu : ContextMenuStrip
             Font = body;
             glasses.DropDown.Font = body;
             StyleMenu(this, Px(contrast?298:272));
+            StyleMenu((ToolStripDropDownMenu)clientMode.DropDown,Px(contrast?210:182));
         } finally {
             ResumeLayout(true);
             if (previous != null) previous.Dispose();
@@ -230,18 +247,32 @@ sealed class DragonMenu : ContextMenuStrip
     void SetPalette()
     {
         art.Palette(darkMode);
-        BackColor = glasses.DropDown.BackColor = highContrast ? SystemColors.Menu : art.Paper;
-        ForeColor = glasses.DropDown.ForeColor = highContrast ? SystemColors.MenuText : art.Text;
+        BackColor = clientMode.DropDown.BackColor = glasses.DropDown.BackColor = highContrast ? SystemColors.Menu : art.Paper;
+        ForeColor = clientMode.DropDown.ForeColor = glasses.DropDown.ForeColor = highContrast ? SystemColors.MenuText : art.Text;
     }
 
-    public void UpdateState(bool dark, bool startup, string mode)
+    public void SetClientMode(string mode)
+    {
+        int selected=Array.IndexOf(clientModes,mode);
+        clientText=selected<0?"暂不可用":clientLabels[selected];
+        clientMode.AccessibleName="Codex 外观，"+clientText;
+        clientMode.Text=highContrast?clientMode.AccessibleName:"Codex 外观";
+        for(int i=0;i<clientModes.Length;i++){
+            var option=(ToolStripMenuItem)clientMode.DropDownItems[i];
+            option.Checked=i==selected;
+            option.Tag=option.Checked?"\uE73E":clientIcons[i];
+        }
+        clientMode.Invalidate();
+    }
+
+    public void UpdateState(bool dark, bool startup, string mode,bool firstLight=false)
     {
         darkMode = dark;
         login.Checked = startup;
         login.AccessibleName = "随 Windows 登录启动，" + (startup ? "已开启" : "已关闭");
-        modeText = mode == "full" ? "完整片头" : mode == "short" ? "日常短片头" :
-                   mode == "still" ? "静态淡出" : "片头已关闭";
+        modeText = mode=="full"?IntroFilms.Title(firstLight):"已关闭";
         previewItem.AccessibleName = "预览片头，" + modeText;
+        if(mode!="full")previewItem.AccessibleName+="，仅预览"+IntroFilms.Title(firstLight);
         previewItem.Text = highContrast ? previewItem.AccessibleName : "预览片头";
         SetPalette();
         Invalidate();
@@ -320,7 +351,7 @@ sealed class DragonMenu : ContextMenuStrip
         // Keep the WinForms submenu behavior. Paint the disclosure alongside its status.
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            if (e.Item != owner.glasses) base.OnRenderArrow(e);
+            if (e.Item != owner.glasses && e.Item != owner.clientMode) base.OnRenderArrow(e);
         }
 
         const TextFormatFlags format = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
@@ -394,9 +425,9 @@ sealed class DragonMenu : ContextMenuStrip
             if (item == owner.login) {
                 Switch(g,w,h);
                 right -= Px(40);
-            } else if (item == owner.glasses || item == owner.previewItem) {
-                string text = item == owner.glasses ? owner.rayText : owner.modeText;
-                if (item == owner.glasses) {
+            } else if (item == owner.glasses || item == owner.previewItem || item == owner.clientMode) {
+                string text = item == owner.glasses ? owner.rayText : item == owner.clientMode ? owner.clientText : owner.modeText;
+                if (item == owner.glasses || item == owner.clientMode) {
                     var state = g.Save();
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (var pen = new Pen(icon, 1.3f * owner.scale)) {
@@ -407,7 +438,7 @@ sealed class DragonMenu : ContextMenuStrip
                     g.Restore(state);
                     right -= Px(20);
                 }
-                int left = Px(116);
+                int left = Px(item == owner.clientMode ? 143 : 116);
                 Color hint=selected?accent:muted;
                 if(item==owner.glasses){
                     if(text=="已连接")hint=ColorTranslator.FromHtml(owner.darkMode?"#7DE2BD":"#006C55");
@@ -417,6 +448,10 @@ sealed class DragonMenu : ContextMenuStrip
                 TextRenderer.DrawText(g, text, owner.detail, new Rectangle(left,0,right-left,h),
                     hint, format | TextFormatFlags.Right);
                 right = left-Px(6);
+            } else if (item.OwnerItem == owner.clientMode && selected && !menuItem.Checked) {
+                TextRenderer.DrawText(g,"立即设置",owner.detail,new Rectangle(Px(104),0,right-Px(104),h),
+                    accent,format | TextFormatFlags.Right);
+                right=Px(103);
             }
             TextRenderer.DrawText(g, item.Text, main ? owner.emphasis : owner.body,
                 new Rectangle(Px(42),0,right-Px(42),h), ink, format);

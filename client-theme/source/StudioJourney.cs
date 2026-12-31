@@ -7,7 +7,7 @@ using System.Windows.Media;
 static partial class StudioMotifs
 {
     internal static bool IsJourney(string key){
-        return key=="voyage" || key=="radio" || key=="luna" || key=="soda" || key=="koi" || key=="kite" || key=="paper";
+        return key=="voyage" || key=="radio" || key=="luna" || key=="soda" || key=="koi" || key=="kite" || key=="paper" || key=="duet";
     }
 
     static Brush Wash(Brush brush,double opacity){
@@ -117,7 +117,57 @@ static partial class StudioMotifs
         }else if(key=="soda")DrawFloat(d,ink,metal,line,dot,soft,bright,spark);
         else if(key=="koi")DrawKoi(d,ink,metal,line,dot,soft,spark);
         else if(key=="kite")DrawKite(d,ink,metal,line,dot,soft,spark);
-        else DrawGliders(d,ink,metal,line,dot,soft,spark);
+        else if(key=="paper")DrawGliders(d,ink,metal,line,dot,soft,spark);
+    }
+
+    // The cropped sidebar and the full-height studio rail use the same
+    // 330 x 540 plate. Both faces sit within the inner 280 x 335 safe area.
+    static void DrawDuet(DrawingContext d,CrownArt.Pigment p,bool day){
+        Brush moon=new SolidColorBrush(day?p.Accent(true):p.Light);
+        Brush sun=new SolidColorBrush(p.Sun(day));
+        Brush metal=new SolidColorBrush(p.Foil(day));
+        var cool=new Pen(moon,2);
+        var warm=new Pen(sun,2.3);
+        var rule=new Pen(metal,1.65);
+        var dot=new Pen(moon,2){DashStyle=new DashStyle(new[]{1.1,4.35},0)};
+        var left=new Point(76,235);
+        var right=new Point(177,216);
+        d.DrawGeometry(null,new Pen(Wash(moon,.7),1.6),Geometry.Parse(
+            "M-24 357C89 406 238 375 279 231C298 165 291 112 265 55 M-17 388Q103 445 208 371"));
+        d.DrawGeometry(null,dot,Geometry.Parse("M-42 169C92 22 250 94 246 222 M1 365C152 420 255 273 278 228"));
+        d.DrawEllipse(null,cool,left,75,75);
+        d.DrawEllipse(null,dot,left,83,83);
+        d.DrawGeometry(moon,null,Geometry.Parse(
+            "M86 171C-18 176 -10 305 88 299C34 270 35 206 86 171Z"));
+        d.DrawGeometry(null,rule,Geometry.Parse(
+            "M61 182Q-10 235 64 291 M5 184Q19 164 40 156 M27 309Q56 327 83 324"));
+        Mark(d,"classic",new Point(78,232),26,metal,moon);
+        Mark(d,"classic",new Point(96,198),7,moon,metal);
+        Mark(d,"classic",new Point(97,265),5,moon,metal);
+        d.DrawEllipse(Wash(sun,.33),warm,right,56,56);
+        d.DrawEllipse(null,rule,right,51,51);
+        d.DrawGeometry(null,new Pen(metal,3),Geometry.Parse("M135 214A42 42 0 0 1 175 174"));
+        d.DrawEllipse(metal,null,new Point(189,176),3.4,3.4);
+        for(int y=-3;y<=6;y++)for(int x=-6;x<=6;x++){
+            double u=x*7+(y%2)*3.5,v=y*7,t=(u+v+6)/58;
+            if(t<=0 || u*u+v*v>45*45)continue;
+            double r=1+1.8*t;
+            d.DrawEllipse(sun,null,new Point(right.X+u,right.Y+v),r,r);
+        }
+        for(int i=-12;i<=12;i++){
+            double a=i*Math.PI/18,r=i%3==0?82:68;
+            d.DrawLine(i%3==0?warm:rule,
+                new Point(right.X+60*Math.Cos(a),right.Y+60*Math.Sin(a)),
+                new Point(right.X+r*Math.Cos(a),right.Y+r*Math.Sin(a)));
+        }
+        d.DrawGeometry(null,rule,Geometry.Parse(
+            "M-22 301Q-8 321 52 315 M68 313C154 303 269 255 313 195 M19 323C121 338 249 277 291 235"));
+        d.DrawEllipse(metal,null,new Point(163,353),5,5);
+        d.DrawEllipse(moon,null,new Point(49,116),3,3);
+        Mark(d,"classic",new Point(112,122),11,moon,metal);
+        Mark(d,"classic",new Point(83,367),17,metal,sun);
+        Mark(d,"classic",new Point(272,269),9,moon,metal);
+        Mark(d,"classic",new Point(221,414),11,sun,moon);
     }
 
     static void DrawFloat(DrawingContext d,Brush ink,Brush metal,Pen line,Pen dot,Pen soft,Pen bright,Action<double,double,double> spark){

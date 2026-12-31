@@ -10,7 +10,7 @@
     :scope {
         --dragon-home-veil: color-mix(in srgb, var(--dragon-paper) calc(74% * var(--dragon-alpha)), transparent);
         --dragon-home-orbit: color-mix(in srgb, var(--dragon-iris) calc(32% * var(--dragon-alpha)), transparent);
-        --dragon-home-aura: color-mix(in srgb, var(--dragon-glow) calc(16% * var(--dragon-alpha)), transparent);
+    --dragon-home-aura: color-mix(in srgb, var(--dragon-sheen) calc(16% * var(--dragon-alpha)), transparent);
         --dragon-home-sun: color-mix(in srgb, var(--dragon-metal) calc(51% * var(--dragon-alpha)), transparent);
     }
     [style*="--vt-splash-screen-headline"] .heading-xl > div > h1.inline {
@@ -38,7 +38,7 @@
             }
             &::after {
                 opacity: calc(.93 * var(--dragon-alpha));
-                background: linear-gradient(112deg, var(--dragon-iris), var(--dragon-glow) 38%, var(--dragon-metal) 50%, var(--dragon-iris) 66%, var(--dragon-glow));
+                background: var(--dragon-duet-ink,linear-gradient(112deg, var(--dragon-iris), var(--dragon-glow) 38%, var(--dragon-metal) 50%, var(--dragon-iris) 66%, var(--dragon-glow)));
                 mask: var(--dragon-medal, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 224 54'%3E%3Cg fill='none' stroke='black'%3E%3Cpath opacity='.48' d='M1 27.5H35L42 25H67M157 29H182L189 26.5H223M45 29H76M148 25H177'/%3E%3Cpath opacity='.72' d='M97 37A18 18 0 1 1 124 40M121 42A18 18 0 0 1 100 40M100 33A14 14 0 0 1 122 17'/%3E%3Cpath opacity='.52' d='M82 16Q96 15 120 26T144 39Q145 42 128 39M96 25Q80 18 82 16'/%3E%3Cpath stroke-width='1.25' d='M94 26C50 44 104 38 137 23Q161 12 129 17'/%3E%3C/g%3E%3Cpath d='M112 11Q113 25 125 26Q113 27 112 42Q111 27 99 26Q111 25 112 11M135 5Q136 10 140 10Q136 11 135 15Q134 11 130 10Q134 10 135 5M84 37Q85 43 90 43Q85 44 84 49Q83 44 78 43Q83 43 84 37M56 23L60 27L56 31L52 27ZM168 23L172 27L168 31L164 27Z'/%3E%3Ccircle cx='34' cy='27.5' r='1.2'/%3E%3Ccircle cx='190' cy='26.5' r='1.2'/%3E%3Ccircle cx='75' cy='22' r='1.4'/%3E%3Ccircle cx='149' cy='32' r='1.4'/%3E%3C/svg%3E")) center / contain no-repeat;
             }
         }

@@ -3,9 +3,9 @@
 :scope {
     --dragon-rail-light: color-mix(in srgb, var(--dragon-iris) calc(35% * var(--dragon-alpha)), transparent);
     --dragon-rail-gold: color-mix(in srgb, var(--dragon-metal) calc(74% * var(--dragon-alpha)), transparent);
-    --dragon-rail-glass: color-mix(in srgb, var(--dragon-iris) calc(10% * var(--dragon-alpha)), transparent);
+    --dragon-rail-glass: color-mix(in srgb, var(--dragon-reflection) calc(10% * var(--dragon-alpha)), transparent);
     --dragon-rail-ink: color-mix(in srgb, var(--dragon-ink), var(--dragon-iris) calc(53% * var(--dragon-alpha)));
-    --dragon-rail-tint: color-mix(in srgb, var(--dragon-glow) calc(10% * var(--dragon-alpha)), transparent);
+    --dragon-rail-tint: color-mix(in srgb, var(--dragon-sheen) calc(10% * var(--dragon-alpha)), transparent);
     --dragon-rail-paper: color-mix(in srgb, var(--dragon-base) calc(41% * var(--dragon-alpha)), transparent);
     --dragon-rail-wash:
         linear-gradient(180deg, transparent, var(--dragon-rail-light) 6%, var(--dragon-rail-gold) 14%, var(--dragon-rail-light) 30%, transparent 58%, var(--dragon-rail-light) 85%, var(--dragon-rail-gold) 93%, transparent),
@@ -31,7 +31,8 @@
 /* The chart is part of the shared wallpaper only. Do not paint over a
    dedicated sidebar picture, the orbit animation or a detached flyout. */
 @media (min-height: 680px) {
-    :scope[data-dragon-wallpaper-shared] [id="dragon-sidebar-wallpaper"]:not(:has(canvas,video))::before {
+    :scope[data-dragon-wallpaper-shared] [id="dragon-sidebar-wallpaper"]:not(:has(canvas,video))::before,
+    :scope[data-dragon-wallpaper-shared][data-dragon-motif=duet] [id="dragon-sidebar-wallpaper"]::before {
         content: "";
         position: absolute;
         z-index: 1;
@@ -42,6 +43,20 @@
         opacity: calc(.32 * var(--dragon-alpha));
         mask: var(--dragon-vignette, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 204'%3E%3Cg fill='none' stroke='black' stroke-width='.8'%3E%3Cpath d='M-8 183Q180 164 283 38M77 200Q196 167 281 62' opacity='.72'/%3E%3Cpath d='M6 108Q140 194 289 140M42 204Q93 90 286 61' opacity='.55'/%3E%3Cpath d='M-4 176Q177 157 285 31' stroke-dasharray='1 5'/%3E%3Cpath d='M64 147L113 119 157 139 206 72 228 92 203 105 206 72' opacity='.78'/%3E%3Ccircle cx='206' cy='72' r='12'/%3E%3Ccircle cx='206' cy='72' r='18' stroke-dasharray='1 4'/%3E%3Ccircle cx='113' cy='119' r='5'/%3E%3C/g%3E%3Cpath d='M206 56Q207 71 222 72Q207 73 206 88Q205 73 190 72Q205 71 206 56M113 111Q114 118 121 119Q114 120 113 127Q112 120 105 119Q112 118 113 111M157 133L159 137 163 139 159 141 157 145 155 141 151 139 155 137ZM244 35l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z'/%3E%3Ccircle cx='228' cy='92' r='2'/%3E%3Ccircle cx='203' cy='105' r='1.8'/%3E%3Ccircle cx='64' cy='147' r='2.5'/%3E%3Ccircle cx='142' cy='78' r='1.5'/%3E%3Ccircle cx='250' cy='133' r='1.5'/%3E%3C/svg%3E")) right bottom / contain no-repeat;
     }
+}
+
+/* Keep the moon on the left and the solar disc on the right, also when
+   sharing the single live movie with the conversation. */
+:scope[data-dragon-wallpaper-shared][data-dragon-motif=duet] [id="dragon-sidebar-wallpaper"]::before {
+    background:var(--dragon-duet-ink);
+}
+:scope[data-dragon-motif=duet] [data-sidebar-sticky-heading] {
+    background-image:
+        radial-gradient(circle 2.2px, var(--dragon-rail-gold) 78%, transparent),
+        radial-gradient(circle 3px at 60% 20%, transparent 56%, var(--dragon-rail-light) 62% 93%, transparent),
+        var(--dragon-duet-ink);
+    background-size: 6px 6px, 8px 7px, 68% 1px;
+    background-position: right 12px bottom 1px, right 20px bottom 0, right 30px bottom 3px;
 }
 
 /* Keep the native heading's action buttons and sticky scroll mask intact. */
@@ -57,6 +72,9 @@
 [data-sidebar-sticky-heading] {
     background-size: 13px 2px, 2px 7px, 80% 1px;
     background-position: left 45% bottom 2.5px, 45% bottom, right bottom 3px;
+}
+[data-sidebar-sticky-heading]:not([inert] *,[role],[data-tone],[aria-disabled=true],[aria-live],[data-sidebar-drag-cover] *) {
+    color:color-mix(in srgb,var(--dragon-ink) 86%,var(--dragon-base));
 }
 [data-app-action-sidebar-section-toggle]:not(:disabled,[aria-disabled="true"],[data-sidebar-drag-cover] *) {
     color: var(--dragon-rail-ink);

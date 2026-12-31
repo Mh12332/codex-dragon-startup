@@ -27,8 +27,20 @@ sealed class ChromeDecoration : IDisposable
     IntPtr probeOwner;
     int missedLayouts;
     Layout layout;
-    DateTime nextProbe, lastValidated;
+    Bounds trackedFrame;
+    uint trackedDpi;
+    int frameRevision, probeRevision;
+    DateTime nextProbe, lastValidated, lastMove;
     bool focused;
+    bool lightSurface;
+    internal bool LightSurface {
+        set {
+            if (lightSurface == value) return;
+            lightSurface = value;
+            var band = light == null || light.IsClosed ? null : light.Content as CrownBand;
+            if (band != null) band.LightSurface = value;
+        }
+    }
 
     public ChromeDecoration(string imagePath, bool showArt, bool showLight, int lightLevel=62, bool animate=true,
         string crown="aurora",string hue="dawn")
@@ -60,6 +72,7 @@ sealed class ChromeDecoration : IDisposable
         RemoveHooks();
         owner = window;
         layout = null;
+        trackedFrame = Bounds.Empty;
         missedLayouts = 0;
         dragging = false;
         focused = false;
@@ -80,7 +93,8 @@ sealed class ChromeDecoration : IDisposable
         if (window != owner || window == IntPtr.Zero || objectId != 0 || childId != 0) return;
         if (kind == MoveStart) { dragging = true; refresh.Interval = 24; }
         if (kind == MoveEnd) { dragging = false; refresh.Interval = 220; }
-        nextProbe = DateTime.UtcNow.AddMilliseconds(125);
+        lastMove = DateTime.UtcNow;
+        nextProbe = lastMove.AddMilliseconds(125);
         if (CanShow()) TrackPosition(NativeWindowApi.OuterFrame(owner));
         else Hide();
     }
@@ -97,6 +111,13 @@ sealed class ChromeDecoration : IDisposable
 
     void Refresh()
     {
+        // Snapping/maximizing can cancel a native move without MOVEEND.
+        // Resume probing once the stream of position events has settled.
+        if(dragging && (DateTime.UtcNow-lastMove).TotalMilliseconds>650){
+            dragging=false;
+            refresh.Interval=220;
+            nextProbe=DateTime.MinValue;
+        }
         var foreground = NativeWindowApi.GetForegroundWindow();
         bool active = owner != IntPtr.Zero && foreground == owner;
         if (active && !focused && (DateTime.UtcNow - lastValidated).TotalSeconds > 2)
@@ -105,7 +126,8 @@ sealed class ChromeDecoration : IDisposable
         if (probe != null && probe.IsCompleted)
         {
             var snapshot = probe.Status == TaskStatus.RanToCompletion ? probe.Result : null;
-            if (!dragging && snapshot != null && snapshot.Owner == candidate &&
+            bool current = probeRevision == frameRevision;
+            if (current && !dragging && snapshot != null && snapshot.Owner == candidate &&
                 snapshot.Owner == foreground && NativeWindowApi.OuterFrame(snapshot.Owner) == snapshot.Anchor &&
                 snapshot.Dpi == GetDpiForWindow(snapshot.Owner))
             {
@@ -119,13 +141,17 @@ sealed class ChromeDecoration : IDisposable
                 // Moving or resizing the workspace resets this deadline via
                 // WinEvent. A stationary top bar needs fewer full UIA searches.
                 lastValidated = DateTime.UtcNow;
-                nextProbe = lastValidated.AddMilliseconds(stable && !showArt ? 10000 : 1500);
+                // A maximized Chromium window can expose both the old and new
+                // button rows briefly. Confirm a split title before backing off.
+                nextProbe = lastValidated.AddMilliseconds(snapshot.Obstructed ? (stable ? 1800 : 260) :
+                    !stable ? 500 : !showArt ? 10000 : 1500);
             }
-            else if (!dragging && snapshot == null && candidate == owner && owner == probeOwner && foreground == owner && ++missedLayouts >= 2)
+            else if (current && !dragging && snapshot == null && candidate == owner && owner == probeOwner && foreground == owner && ++missedLayouts >= 2)
             {
                 layout = null;
                 Hide();
             }
+            if(!current || snapshot==null)nextProbe=DateTime.UtcNow.AddMilliseconds(!current || missedLayouts==1 ? 120 : 1200);
             probe = null;
         }
 
@@ -141,6 +167,7 @@ sealed class ChromeDecoration : IDisposable
         var frame = NativeWindowApi.Frame(target);
         uint dpi = GetDpiForWindow(target);
         if (dpi == 0) return;
+        probeRevision=frameRevision;
         probe = Task.Run(() => {
             var snapshot = ReadLayout(target, frame, showArt);
             // A query during a layout transition is not a reason to hide the last good drawing.
@@ -158,6 +185,11 @@ sealed class ChromeDecoration : IDisposable
         if (layout == null) return;
         if (outer.IsEmpty) { Hide(); return; }
         uint dpi = GetDpiForWindow(owner);
+        if(trackedFrame!=outer || trackedDpi!=dpi){
+            trackedFrame=outer;trackedDpi=dpi;
+            frameRevision++;
+            nextProbe=DateTime.UtcNow.AddMilliseconds(125);
+        }
         var lightBounds = showLight ? FitLight(layout, outer, dpi) : Bounds.Empty;
         var artBounds = showArt ? FitArt(layout, outer, dpi) : Bounds.Empty;
         Prepare(ref light, lightBounds, false);
@@ -270,7 +302,7 @@ sealed class ChromeDecoration : IDisposable
             if (layer != null && layer.IsVisible) layer.Hide();
         }
         else if (layer == null)
-            layer = new DecorationWindow(owner, illustration ? ReadIllustration() : null, illustration, intensity,glint,crown,hue);
+            layer = new DecorationWindow(owner, illustration ? ReadIllustration() : null, illustration, intensity,glint,crown,hue,lightSurface);
     }
 
     void RemoveHooks()
@@ -330,13 +362,18 @@ sealed class ChromeDecoration : IDisposable
         return AsBrush(drawing, panel);
     }
 
-    static readonly Lazy<Brush> lightBrush = new Lazy<Brush>(CreateTopLight);
-    internal static Brush TopLight() { return lightBrush.Value; }
+    static readonly Lazy<Brush> lightBrush = new Lazy<Brush>(() => CreateTopLight(false));
+    static readonly Lazy<Brush> dayBrush = new Lazy<Brush>(() => CreateTopLight(true));
+    internal static Brush TopLight(bool day=false) { return day ? dayBrush.Value : lightBrush.Value; }
 
-    static Brush CreateTopLight()
+    static Brush CreateTopLight(bool day)
     {
         var band = new Rect(0, 0, 1000, 20);
         var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(band) };
+        // A darker cut in the crystal on pale surfaces. Keep the original
+        // geometry, white highlights and the low-opacity outer glow.
+        Func<double,byte,byte,byte,byte,GradientStop> facet = (offset,a,r,g,b) =>
+            day ? Stop(offset,a,(byte)(r*.56),(byte)(g*.56),(byte)(b*.82)) : Stop(offset,a,r,g,b);
         using (var ink = drawing.Open())
         {
             var glow = new RadialGradientBrush {
@@ -350,11 +387,11 @@ sealed class ChromeDecoration : IDisposable
             ink.DrawRectangle(glow, null, band);
 
             Face(ink, "M52,15 L300,6 505,7 728,2 948,3 744,8 545,13 342,11 Z", Refraction(false,
-                Stop(0, 0, 124, 142, 234), Stop(.25, 146, 104, 117, 209),
-                Stop(.60, 136, 169, 119, 225), Stop(.76, 126, 157, 151, 240), Stop(1, 0, 133, 151, 239)));
+                facet(0, 0, 124, 142, 234), facet(.25, 146, 104, 117, 209),
+                facet(.60, 136, 169, 119, 225), facet(.76, 126, 157, 151, 240), facet(1, 0, 133, 151, 239)));
             Face(ink, "M167,18 L367,11 518,11 593,8 816,6 875,4 726,12 546,14 437,14 Z", Refraction(false,
-                Stop(0, 0, 116, 131, 230), Stop(.52, 156, 139, 133, 222),
-                Stop(.72, 161, 205, 160, 233), Stop(1, 0, 153, 156, 242)));
+                facet(0, 0, 116, 131, 230), facet(.52, 156, 139, 133, 222),
+                facet(.72, 161, 205, 160, 233), facet(1, 0, 153, 156, 242)));
             Face(ink, "M364,8 L528,5 655,5 753,2 825,2 745,5 632,7 503,7 Z", Refraction(false,
                 Stop(0, 0, 190, 197, 255), Stop(.38, 166, 230, 211, 254),
                 Stop(.60, 181, 255, 239, 219), Stop(1, 0, 241, 219, 250)));
@@ -389,6 +426,29 @@ sealed class ChromeDecoration : IDisposable
         return brush;
     }
 
+    // Chromium can report the *unclipped* bounds of scrolled web buttons
+    // underneath the native caption. Only their visible ancestors' intersection
+    // can occupy the title strip. Keep actual actions in the row protected.
+    internal static Bounds TitleClip(Bounds control, Bounds viewport, Bounds strip)
+    {
+        return Bounds.Intersect(Bounds.Intersect(control, viewport),strip);
+    }
+    static Bounds VisibleTitleControl(AutomationElement element, Bounds control, Bounds strip, CacheRequest request)
+    {
+        var visible=Bounds.Intersect(control,strip);
+        for(int depth=0;depth<24 && visible.Width>0 && visible.Height>0;depth++){
+            element=TreeWalker.RawViewWalker.GetParent(element,request);
+            if(element==null)break;
+            var info=element.Cached;
+            if(info.ControlType==ControlType.Window || info.ControlType==ControlType.Document)break;
+            if(info.IsOffscreen)return Bounds.Empty;
+            var bounds=info.BoundingRectangle;
+            if(bounds.IsEmpty || bounds.Width<1 || bounds.Height<1)continue;
+            visible=TitleClip(visible,Clip(bounds,strip),strip);
+        }
+        return visible;
+    }
+
     // Collect only geometry. Text labels and content in the workspace are never read.
     static Layout ReadLayout(IntPtr owner, Bounds frame, bool includeRail)
     {
@@ -405,10 +465,9 @@ sealed class ChromeDecoration : IDisposable
                 ControlType.Hyperlink, ControlType.CheckBox, ControlType.RadioButton, ControlType.ToolBar })
                 types.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, type));
             if (includeRail) types.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group));
-            // A single background query. Only the old illustration mode needs a
-            // live UIA reference to inspect the sidebar. Never request Name or Value.
+            // Keep a reference only for this background pass. Extra ancestor
+            // queries are limited to controls protruding into the clear gap.
             var request = new CacheRequest { TreeScope = TreeScope.Element, TreeFilter = Automation.RawViewCondition };
-            if (!includeRail) request.AutomationElementMode = AutomationElementMode.None;
             request.Add(AutomationElement.IsOffscreenProperty);
             request.Add(AutomationElement.BoundingRectangleProperty);
             request.Add(AutomationElement.ControlTypeProperty);
@@ -417,6 +476,7 @@ sealed class ChromeDecoration : IDisposable
             using (request.Activate()) candidates = root.FindAll(TreeScope.Descendants, new OrCondition(types.ToArray()));
             Bounds rail = Bounds.Empty, menu = Bounds.Empty, caption = Bounds.Empty;
             var controls = new System.Collections.Generic.List<Bounds>();
+            var possible = new System.Collections.Generic.List<AutomationElement>();
             int rowLimit = frame.Top + Pixels(74 * dpi / 96.0);
             AutomationElement railElement = null;
             foreach (AutomationElement element in candidates)
@@ -431,7 +491,8 @@ sealed class ChromeDecoration : IDisposable
                 if (css == "ChromeNodeCaptionButtonContainer")
                 {
                     var box = Clip(rect, frame);
-                    if (!box.IsEmpty && (caption.IsEmpty || box.Top < caption.Top)) caption = box;
+                    if (!box.IsEmpty && (caption.IsEmpty || box.Right > caption.Right ||
+                        box.Right==caption.Right && box.Top<caption.Top)) caption = box;
                 }
                 else if (type == ControlType.MenuBar)
                 {
@@ -441,7 +502,7 @@ sealed class ChromeDecoration : IDisposable
                 }
                 else if (rect.Top < rowLimit && type != ControlType.Group &&
                     !(type == ControlType.ToolBar && rect.Width >= frame.Width * .9))
-                    controls.Add(Clip(rect, frame));
+                    possible.Add(element);
                 if (includeRail && css.IndexOf("group/sidebar-rail ", StringComparison.Ordinal) == 0 &&
                     Math.Abs(rect.Left - frame.Left) <= 8 && rect.Width <= 120 && rect.Height >= 240)
                 {
@@ -452,6 +513,15 @@ sealed class ChromeDecoration : IDisposable
             var result = new Layout { Owner = owner, Frame = frame, Anchor = frame, Dpi = dpi };
             if (!menu.IsEmpty && !caption.IsEmpty)
             {
+                // Reject a stale caption container from the restored size.
+                if(frame.Right-caption.Right>Pixels(20*dpi/96.0))return null;
+                var strip=Bounds.FromLTRB(menu.Right,caption.Top,caption.Left,caption.Bottom);
+                if(strip.Width>0)foreach(var element in possible){
+                    var rect=Clip(element.Cached.BoundingRectangle,frame);
+                    if(!rect.IntersectsWith(strip))continue;
+                    var visible=VisibleTitleControl(element,rect,strip,request);
+                    if(visible.Width>0 && visible.Height>0)controls.Add(visible);
+                }
                 result.MenuEnd = menu.Right;
                 result.Light = TitleGap(frame, menu, caption, controls, dpi, out result.Obstructed);
             }
@@ -537,7 +607,7 @@ sealed class ChromeDecoration : IDisposable
         Bounds placed;
         public bool IsClosed { get; private set; }
 
-        public DecorationWindow(IntPtr owner, Brush brush, bool illustration,double intensity,bool animate,string crown,string hue)
+        public DecorationWindow(IntPtr owner, Brush brush, bool illustration,double intensity,bool animate,string crown,string hue,bool lightSurface)
         {
             Title = illustration ? "Codex Dragon Sidebar Art" : "Codex Dragon Top Light";
             WindowStyle = WindowStyle.None;
@@ -564,7 +634,7 @@ sealed class ChromeDecoration : IDisposable
             }
             else
             {
-                var band=new CrownBand();
+                var band=new CrownBand{LightSurface=lightSurface};
                 band.Set(crown,hue,intensity);
                 Content=band;
                 if(animate)Loaded+=delegate { band.Flash(); };

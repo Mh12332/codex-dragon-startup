@@ -166,10 +166,67 @@ internal sealed class ThemeAutomation
     internal void Push(Opt previous,string name,DateTime when)
     {
         var snapshot=previous.Copy();
-        snapshot.LocalPlan=null;
+        snapshot.LocalPlan=null;snapshot.LocalProfiles=null;
+        snapshot.DisableAdaptiveMotion=false;snapshot.FollowSidebar=false;
         if(History.Count!=0 && snapshot.SameAs(History[0].Look) && snapshot.LibraryId==History[0].Look.LibraryId)return;
         History.Insert(0,new Snapshot{Look=snapshot,Name=name,When=when.ToString("yyyy-MM-dd HH:mm",System.Globalization.CultureInfo.InvariantCulture)});
         if(History.Count>MaxHistory)History.RemoveAt(MaxHistory);
+    }
+    // Never delete a snapshot or rewrite a manual appearance when its source
+    // leaves the shelf. Only the schedule and the lists of live IDs change.
+    internal bool References(string key,bool includeRecent=true)
+    {
+        return !Broken && UserKey(key) && (Stars.Contains(key)||(includeRecent&&Recent.Contains(key))||
+            DayKey==key||NightKey==key||Projects.Any(p=>p.Key==key));
+    }
+    internal bool Retire(string key,string replacement=null)
+    {
+        if(!References(key))return false;
+        if(replacement!=null && (!Valid(replacement)||replacement==key))
+            throw new IOException("请另选一套可用的主题。");
+        if(DayKey==key)DayKey=replacement??"coast";
+        if(NightKey==key)NightKey=replacement??"radio";
+        int index=Stars.IndexOf(key);
+        if(index>=0){
+            Stars.RemoveAt(index);
+            if(replacement!=null&&!Stars.Contains(replacement))Stars.Insert(index,replacement);
+        }
+        Recent.Remove(key);
+        if(replacement==null){
+            Projects.RemoveAll(p=>p.Key==key);
+            if(Pinned!=null&&!Projects.Any(p=>SameRoot(p.Root,Pinned)))Pinned=null;
+        }else foreach(var project in Projects)if(project.Key==key)project.Key=replacement;
+        return true;
+    }
+    internal string[] Missing(ThemeLibrary.Entry[] available,bool includeRecent=true)
+    {
+        if(Broken||available==null)return new string[0];
+        var live=new HashSet<string>(available.Select(item=>"#"+item.Id));
+        return Projects.Select(p=>p.Key).Concat(new[]{DayKey,NightKey}).Concat(Stars).Concat(includeRecent?Recent:Enumerable.Empty<string>())
+            .Where(k=>UserKey(k)&&!live.Contains(k)).Distinct().ToArray();
+    }
+    internal int RepairMissing(ThemeLibrary.Entry[] available)
+    {
+        var missing=Missing(available);
+        foreach(var key in missing)Retire(key);
+        return missing.Length;
+    }
+    // Session rules are an in-memory copy. Skip deleted projects without
+    // touching the saved plan or suppressing retries for inaccessible files.
+    internal void CheckProjects(ThemeLibrary library)
+    {
+        if(Projects.Any(p=>UserKey(p.Key))){
+            try {
+                if(Missing(library.List(),false).Length!=0)RepairMissing(library.StableList());
+            }
+            catch(IOException){}
+            catch(UnauthorizedAccessException){}
+        }
+    }
+    internal sealed class RemovedTheme : IOException
+    {
+        internal readonly ThemeLibrary.Entry[] Available;
+        internal RemovedTheme(ThemeLibrary.Entry[] available):base("对应主题已从主题库移除。"){Available=available;}
     }
     internal void Bind(string root,string key)
     {
@@ -210,7 +267,11 @@ internal sealed class ThemeAutomation
         if(UserKey(key)){
             string id=key.Substring(1);
             var item=library.List().FirstOrDefault(t=>t.Id==id);
-            if(item==null)throw new IOException("已移除的主题暂时跳过。");
+            if(item==null){
+                var available=library.StableList();
+                item=available.FirstOrDefault(t=>t.Id==id);
+                if(item==null)throw new RemovedTheme(available);
+            }
             next=library.Load(item);
             if(next.NativeLaunch||!next.NeedsSession)throw new IOException("这套主题没有可自动显示的聊天装饰。");
         }else{
@@ -219,7 +280,7 @@ internal sealed class ThemeAutomation
             DragonStudio.ApplyPreset(next,key,manual.IntroMode);
             if(next.Image!=null&&!File.Exists(next.Image))throw new IOException("当前主题插画缺失。");
         }
-        next.IntroMode=manual.IntroMode;next.AudioMode=manual.AudioMode;
+        next.IntroMode=manual.IntroMode;next.FirstLight=manual.FirstLight;next.AudioMode=manual.AudioMode;
         next.Music=manual.Music;next.Voice=manual.Voice;next.Effects=manual.Effects;
         next.RepeatMinutes=manual.RepeatMinutes;next.ShortenRepeats=manual.ShortenRepeats;
         next.HoldMs=manual.HoldMs;next.NativeLaunch=manual.NativeLaunch;
@@ -229,6 +290,7 @@ internal sealed class ThemeAutomation
         next.TaskOverview=manual.TaskOverview;next.TaskAlerts=manual.TaskAlerts;next.TaskToolOnly=manual.TaskToolOnly;
         next.ThemeIntro=manual.ThemeIntro;next.Glint=manual.Glint;
         next.LocalPlan=manual.LocalPlan;next.LibraryId=null;
+        next.LocalFrom(manual);next.OverlayKey=key;
         return next;
     }
 }
@@ -236,5 +298,13 @@ internal sealed class ThemeAutomation
 sealed partial class DragonStudio
 {
     internal static bool BuiltIn(string key){return Array.IndexOf(galleryKeys,key)>=0;}
-    internal static IList<string> AutomaticKeys {get{return galleryKeys;}}
+    // Initialise only after the catalogue in the other partial has been built.
+    // Gallery order groups new cards first. Rotation appends each release.
+    static class CatalogueOrder
+    {
+        internal static readonly IList<string> Gallery=Array.AsReadOnly(galleryKeys);
+        internal static readonly IList<string> Rotation=galleryKeys.Take(DispatchStart).Concat(editionKeys).ToList().AsReadOnly();
+    }
+    internal static IList<string> GalleryKeys {get{return CatalogueOrder.Gallery;}}
+    internal static IList<string> AutomaticKeys {get{return CatalogueOrder.Rotation;}}
 }

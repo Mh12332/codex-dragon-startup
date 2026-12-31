@@ -322,6 +322,7 @@ static class StartupTests
         var orbit = new Opt { Enabled=true, Strength=44, SidebarMode="orbit" };
         Check(!WallpaperSession.Mounted(orbit,false,true),"sidebar cannot mask missing chat wallpaper");
         Check(WallpaperSession.Mounted(orbit,true,false),"collapsed sidebar with working chat");
+        Check(WallpaperSession.ConnectionLabel(orbit,true,false,false).Contains("聊天壁纸已连接"),"do not hide mounted chat when sidebar collapsed");
         orbit.Enabled=false;
         Check(WallpaperSession.Mounted(orbit,false,true),"independent sidebar without chat");
         Check(Startup.Parse(new string[0]) == StartupAction.Launch, "double click");
@@ -329,6 +330,7 @@ static class StartupTests
         Check(Startup.Parse(new[]{"--settings"}) == StartupAction.Settings, "studio");
         Check(Startup.Parse(new[]{"--titlebar"}) == StartupAction.Settings, "direct title editor");
         Check(Startup.Parse(new[]{"--workspace"}) == StartupAction.Settings, "direct workspace editor");
+        Check(Startup.Parse(new[]{"--optimize"}) == StartupAction.Settings, "direct optimization center");
         Check(Startup.Parse(new[]{"--tray"}) == StartupAction.Tray, "login");
         Check(Startup.Parse(new[]{"--toggle"}) == StartupAction.Toggle, "toggle");
         var path = @"E:\A folder\CodexDragon.exe";
@@ -359,11 +361,11 @@ static class StartupTests
         Check(Observe(s,0) == null && !s.Pending, "resident startup ignores open workspace");
         Request(s,100,"full",legacy);
         Check(!s.Request(300,true,false) && !s.Request(2200,true,true), "coalesce launch bursts");
-        s.Completed(5400,"full");
+        s.Completed();
         Request(s,5800,"full",legacy);
-        s.Completed(11000,"full");
-        Request(s,12000,"short",shortened);
-        s.Completed(13300,"short");
+        s.Completed();
+        Request(s,12000,"full",shortened);
+        s.Completed();
         Request(s,611001,"full",shortened);
         Observe(s,620000,focused:false);
         Check(Observe(s,621000,window:2)==null && !s.Pending, "no replay on focus or new window");
@@ -412,8 +414,10 @@ static class StartupTests
         Check(Observe(s,251000)==null && s.Expired && !s.Pending,"stale request");
         s.Request(252000,true,false);
         Check(Observe(s,252100,options:new Opt{IntroMode="off"})==null && !s.Pending,"disable while pending");
-        Request(s,254000,"still",new Opt{IntroMode="still"});
-        Request(s,256000,"short",new Opt{IntroMode="short"});
+        Request(s,254000,null,new Opt{IntroMode="still"});
+        Check(!s.Pending,"old static mode cannot arm a movie");
+        Request(s,256000,null,new Opt{IntroMode="short"});
+        Check(!s.Pending,"old short mode cannot arm a movie");
         s = new IntroSchedule(start);
         Observe(s,0);
         Request(s,2000,"full",shortened);

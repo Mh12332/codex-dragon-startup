@@ -8,14 +8,24 @@ using System.Windows.Media;
 sealed partial class DragonStudio
 {
     void PortraitChoices(){
-        if(ThemeFile.IsMovie(o.Image))return;
-        Pick("壁纸构图","全景铺开|人物靠右","panorama|portrait",o.PortraitFrame?"portrait":"panorama",v=>o.PortraitFrame=v=="portrait");
+        bool movie=ThemeFile.IsMovie(o.Image);
+        if(movie){
+            Pick("壁纸播放","动态循环|静读封面","motion|still",o.StillWallpaper?"still":"motion",v=>o.StillWallpaper=v=="still");
+            Note(o.StillWallpaper?"仅显示内嵌封面，保留原视频，随时可以切回动态。":
+                DragonFinish.Economy(o)?"当前处于节能状态，聊天区将使用封面。":"聊天区静音循环。点预览区的播放按钮查看动画。");
+        }
+        Pick("壁纸构图",movie?"全景铺开|双人同框":"全景铺开|人物靠右|双人同框",
+             movie?"panorama|duo":"panorama|portrait|duo",
+             o.DuoFrame?"duo":o.PortraitFrame&&!movie?"portrait":"panorama",
+             v=>{o.DuoFrame=v=="duo";o.PortraitFrame=v=="portrait";});
+        if(o.DuoFrame)Note("适合左右各一人的横幅。窗口变窄时限制裁切，画面边缘渐隐。");
         if(o.PortraitFrame){
             Range("人物大小",o.PortraitScale,75,125,v=>o.PortraitScale=v);
             Note("横幅插画按可用空间缩放。窄窗、矮窗和竖图自动切回全景。");
         }
     }
     void WorkspaceSettings(){
+        ReadingTools();
         if(o.NativeLaunch || !o.Enabled || o.Strength<=0){
             Note(o.NativeLaunch?"当前使用官方入口，聊天设计暂不显示。":"启用聊天壁纸才能装饰消息与输入框。");
             Row(Btn("选择主题",()=>Build(0)),Btn("聊天壁纸",()=>Build(1)));
@@ -49,13 +59,12 @@ sealed partial class DragonStudio
         AutomationProperties.SetHelpText(intensity,(string)intensity.ToolTip);
         MotifChoices(ref update);
         Heading("点缀配色");
-        var tones=new UniformGrid{Columns=4,Margin=new Thickness(0,0,0,2)};
+        var tones=new UniformGrid{Columns=CrownArt.Hues.Length>8?3:4,Margin=new Thickness(0,0,0,2)};
         for(int i=0;i<CrownArt.Hues.Length;i++){
             string hue=CrownArt.Hues[i];
             var b=Btn("",()=>{comparing=false;o.CrownHue=hue;update();Refresh();});
-            var p=CrownArt.Palette(hue);
             var line=new StackPanel();
-            line.Children.Add(new Border{Background=new LinearGradientBrush(p.Body,p.Gold,23),Height=12,
+            line.Children.Add(new Border{Background=CrownArt.Swatch(hue,23),Height=12,
                 CornerRadius=new CornerRadius(6),Margin=new Thickness(10,2,10,5)});
             line.Children.Add(new TextBlock{Text=toneLabels[i],FontSize=12,HorizontalAlignment=HorizontalAlignment.Center});
             b.Content=line;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -103,24 +112,29 @@ sealed partial class StudioPreview
     double Intensity {get{return Math.Min(100,Math.Max(0,Value.DecorIntensity))*.01;}}
     double Finish {get{return Intensity*(Value.WorkspaceStyle=="quiet" ? .45 : 1);}}
     HeaderColors pigments;
-    Color iris;
+    Color iris,reflected,secondary;
     void Tones(){
         var c=surface.Color;
         bool light=.213*c.R+.715*c.G+.072*c.B>140;
         pigments=HeaderColors.Palette(Value.CrownHue,light);
-        iris=light?pigments.Tint:HeaderColors.Rgb(Value.CrownHue=="petal"?0xFFAAC6u:
+        iris=light?pigments.Tint:HeaderColors.Rgb(Value.CrownHue=="duet"?0xC4B1F4u:Value.CrownHue=="petal"?0xFFAAC6u:
              Value.CrownHue=="lagoon"?0x7FE2CDu:Value.CrownHue=="ember"?0xFFB57Fu:
              Value.CrownHue=="frost"?0xAFBDFFu:Value.CrownHue=="rose"?0xF39BCEu:
              Value.CrownHue=="glacier"?0x77C6FFu:Value.CrownHue=="violet"?0xB79AFFu:0xB7A2FFu);
+        // The illustration supplies a secondary light, while the manually
+        // chosen hue still defines line art and the primary emblem.
+        var tone=ThemeTones.Resolve(Value).Pick(!light);
+        reflected=Mix(iris,(Color)ColorConverter.ConvertFromString(tone.accent),.42);
+        secondary=Mix(pigments.Second,(Color)ColorConverter.ConvertFromString(tone.skill),.34);
     }
     Brush Tint(Color c,double amount){return new SolidColorBrush(c){Opacity=amount*Finish};}
     LinearGradientBrush Sheen(double power){
-        return new LinearGradientBrush(new GradientStopCollection{Stop(iris,power,0),Stop(iris,power*.28,.54),
-            Stop(pigments.Second,power*.72,1)},new Point(),new Point(1,.28)){Opacity=Finish};
+        return new LinearGradientBrush(new GradientStopCollection{Stop(reflected,power,0),Stop(reflected,power*.28,.54),
+            Stop(secondary,power*.72,1)},new Point(),new Point(1,.28)){Opacity=Finish};
     }
     void Silver(DrawingContext d,double x,double y,double width,double strength){
-        var b=new LinearGradientBrush(new GradientStopCollection{Stop(iris,0,0),Stop(iris,.68,.3),
-            Stop(pigments.Metal,.96,.72),Stop(pigments.Second,0,1)},new Point(),new Point(1,0));
+        var b=new LinearGradientBrush(new GradientStopCollection{Stop(reflected,0,0),Stop(reflected,.68,.3),
+            Stop(pigments.Metal,.96,.72),Stop(secondary,0,1)},new Point(),new Point(1,0));
         b.Opacity=strength*Finish;d.DrawRectangle(b,null,new Rect(x,y,width,1.1));
     }
     string SidePattern {get{return Value.NavigationMotif??Value.Motif;}}
@@ -168,6 +182,7 @@ sealed partial class StudioPreview
         if(bottom-y>=207){
             var code=new Rect(left,y+121,width,80);
             d.DrawRoundedRectangle(surface,null,code,10,10);
+            if(Value.CodeGuard)d.DrawRoundedRectangle(Tint(iris,.045),new Pen(Tint(iris,.7),1.4),code,10,10);
             if(!styled||Intensity<1){
                 d.PushOpacity(styled?1-Intensity:1);d.DrawRoundedRectangle(null,edge,code,10,10);d.Pop();
             }
@@ -234,9 +249,17 @@ sealed partial class StudioPreview
     static readonly Geometry SidebarRipples=JourneyPath("M-18 158Q58 131 142 151T287 154 M-5 167Q36 158 93 165");
     static readonly Geometry SidebarRibbons=JourneyPath("M17 169C78 153 100 127 136 79M69 157Q96 138 110 114M77 186Q135 143 152 105");
     static readonly Geometry SidebarArcs=JourneyPath("M10 184C88 160 91 113 58 115C33 122 69 154 123 133Q173 106 176 87");
+    static readonly Geometry TwinOrbits=JourneyPath("M-83 1 Q-60 -9 -21 -3 M21 3 Q60 9 83 -1 M-66 7 Q-38 12 -16 4 M16 -4 Q38 -12 66 -7");
+    static readonly Geometry TwinThread=JourneyPath("M0 4H94 Q165 13 259 4L290 4 M350 4L381 4 Q475 13 546 4H640 M272 8L306 5 M334 5L368 8");
     void PostcardSidebar(DrawingContext d,Brush mark,Brush metal,Pen line){
         var dotted=new Pen(mark,2){DashStyle=DashStyles.Dot};
-        if(SidePattern=="soda"){
+        if(SidePattern=="duet"){
+            d.DrawEllipse(null,line,new Point(96,122),74,26);
+            d.DrawEllipse(null,dotted,new Point(96,122),87,33);
+            StudioMotifs.Mark(d,"duet",new Point(96,122),29,mark,metal);
+            d.DrawEllipse(Tint(pigments.Second,.86),null,new Point(149,104),5,5);
+            HeaderSpark(d,38,83,7,pigments.Metal,Finish);
+        }else if(SidePattern=="soda"){
             d.DrawGeometry(null,line,SidebarSteam);
             d.DrawEllipse(null,line,new Point(83,102),16,16);
             d.DrawEllipse(metal,null,new Point(95,71),5,5);
@@ -260,7 +283,12 @@ sealed partial class StudioPreview
     void WelcomeJourney(DrawingContext d,double x,double y){
         d.PushTransform(new TranslateTransform(x,y));
         var line=new Pen(Tint(iris,.86),1.35){LineJoin=PenLineJoin.Round};
-        if(InputPattern=="voyage"){
+        if(InputPattern=="duet"){
+            d.DrawGeometry(null,line,TwinOrbits);
+            HeaderSpark(d,-52,-4,4,pigments.Metal,Finish);
+            d.DrawEllipse(Tint(pigments.Second,.95),null,new Point(52,5),3.2,3.2);
+            Insignia(d,0,0,20);
+        }else if(InputPattern=="voyage"){
             d.DrawGeometry(null,line,SeaWake);
             d.DrawGeometry(Tint(pigments.Metal,1),null,SeaGulls);
             Insignia(d,0,-2,14);
@@ -317,7 +345,14 @@ sealed partial class StudioPreview
         var x=box.X+.7*box.Width;
         HeaderHaze(d,x,box.Top,box.Width*.34,19,pigments.Second,.18*Finish);
         Silver(d,box.X,box.Top,box.Width,1);
-        if(StudioMotifs.IsJourney(InputPattern)){
+        if(InputPattern=="duet"){
+            d.PushTransform(new MatrixTransform(box.Width/640,0,0,1,box.X,box.Top));
+            d.DrawGeometry(null,new Pen(Sheen(.96),1.25),TwinThread);
+            d.Pop();
+            x=box.X+box.Width*.5;
+            HeaderSpark(d,x-12,box.Top+5,2.7,pigments.Metal,Finish);
+            d.DrawEllipse(Tint(pigments.Second,.92),null,new Point(x+12,box.Top+5),1.7,1.7);
+        }else if(StudioMotifs.IsJourney(InputPattern)){
             bool sea=InputPattern=="voyage",sound=InputPattern=="radio";
             bool soda=InputPattern=="soda",koi=InputPattern=="koi",kite=InputPattern=="kite",paper=InputPattern=="paper";
             d.PushTransform(new MatrixTransform(box.Width/640,0,0,1,box.X,box.Top));
@@ -355,6 +390,6 @@ sealed partial class StudioPreview
         }
         Insignia(d,x,box.Top+6,5);
         d.Pop();
-        d.DrawRoundedRectangle(null,new Pen(Tint(iris,Typing?.96:.56),Typing?1.9:1.3),box,19,19);
+        d.DrawRoundedRectangle(null,new Pen(InputPattern=="duet"?(Brush)Sheen(Typing?.98:.7):Tint(iris,Typing?.96:.56),Typing?1.9:1.3),box,corner,corner);
     }
 }

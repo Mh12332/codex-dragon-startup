@@ -39,45 +39,56 @@ sealed partial class DragonStudio
     }
     static LinearGradientBrush ArtworkShade(CrownArt.Pigment pigment,bool card){
         Color deep=GalleryBlend(ColorOf("#101124"),pigment.Ink,.42);
-        var shade=new LinearGradientBrush(deep,WithOpacity(deep,0),0);
+        var shade=new LinearGradientBrush{StartPoint=new Point(),EndPoint=new Point(1,0)};
+        shade.GradientStops.Add(new GradientStop(deep,0));
         shade.GradientStops.Add(new GradientStop(WithOpacity(deep,card?(byte)214:(byte)239),card?.43:.20));
         shade.GradientStops.Add(new GradientStop(WithOpacity(deep,card?(byte)133:(byte)186),card?.56:.34));
         shade.GradientStops.Add(new GradientStop(WithOpacity(deep,0),card?.66:.60));
         return shade;
     }
     void FitCoverShade(double width){
-        if(Contrast || coverShade==null)return;
+        if(Contrast || coverShade==null || width<=0)return;
         var shade=coverShade.Background as LinearGradientBrush;
-        if(shade!=null)shade.EndPoint=new Point(Math.Max(1,Math.Min(1.34,600/Math.Max(1,width))),0);
+        if(shade==null)return;
+        // The last words of a long caption can land on sky or white hair.
+        // Keep the tint under the measured text, leaving short covers alone.
+        double right=heroType.Margin.Left+Math.Max(heroTitle.ActualWidth,heroSelection.ActualWidth+1);
+        double hold=Math.Max(.34,Math.Min(.56,right/width-.01));
+        shade.GradientStops[2].Offset=hold;
+        shade.GradientStops[3].Offset=.60+(hold-.34)*.5;
     }
     void SetCoverStyle(string title){
-        var hue=WelcomeCover?StoryHues[0]:o.NativeLaunch?"dawn":o.CrownHue;
+        var hue=WelcomeCover?"duet":o.NativeLaunch?"dawn":o.CrownHue;
         var pigment=CrownArt.Palette(hue);
         var highlight=GalleryBlend(pigment.Gold,pigment.Light,.30);
         eyebrow.Foreground=Contrast?ink:new SolidColorBrush(highlight);
         if(!Contrast){
             coverShade.Background=ArtworkShade(pigment,false);
             FitCoverShade(heroWidth);
-            motif.Background=o.TopLight==true&&o.Light>0?
-                CrownArt.Layer(o.Crown,hue,motif.Width,22):
+            bool illuminated=WelcomeCover || (o.TopLight==true&&o.Light>0);
+            motif.Background=illuminated?
+                CrownArt.Layer(WelcomeCover?"syzygy":o.Crown,hue,motif.Width,22):
                 new LinearGradientBrush(WithOpacity(highlight,186),WithOpacity(highlight,0),0);
-            motif.Height=o.TopLight==true&&o.Light>0?22:1;
+            motif.Height=illuminated?22:1;
             heroZoom.Background=new LinearGradientBrush(pigment.Pearl,highlight,90);
             heroZoom.BorderBrush=new SolidColorBrush(pigment.Pearl);
         }
         string status=showcase?"体验模式":ThemeChanged||ChangedReference?"待应用":"当前外观";
-        int index=WelcomeCover?StoriesStart:selectedArt;
-        string role=index>=CharacterStart?characterNames[index-CharacterStart]:index>=0?"Astra":"Codex Dragon";
+        int index=WelcomeCover?welcomeIndex:selectedArt;
+        string role=GalleryRole(index);
         if(role=="Duo")role="Astra  ×  Codex";
         if(role=="Studio")role="Dragon Studio";
         eyebrow.Text=role.ToUpperInvariant()+(index>=0?"    /    "+seriesNames[Array.IndexOf(seriesStarts,CollectionFor(index))]:"");
         heroTitle.Text=WelcomeCover?galleryNames[index]:title;
-        heroTitle.ToolTip=title;
-        if(WelcomeCover){status="推荐主题";title="从下方选择主题，预览后再应用。";}
-        else if(index>=0&&CurrentLibraryId==null)title=galleryHints[index];
+        heroTitle.ToolTip=heroTitle.Text;
+        if(WelcomeCover){status="推荐主题";title="选择卡片试用，保存后应用。";}
+        else if(index>=0&&CurrentLibraryId==null){
+            title=galleryHints[index];
+            if(MotionSeconds(galleryKeys[index])>0&&o.StillWallpaper)title="静读 · 使用视频封面";
+        }
         // The first offscreen WPF layout can defer synchronizing Text from
         // InlineCollection. Expose the full caption to automation immediately.
-        const string divider="    /    ";
+        const string divider="  /  ";
         heroSelection.Text=status+divider+title;
         heroSelection.Inlines.Clear();
         heroSelection.Inlines.Add(new Run(status){Foreground=eyebrow.Foreground,FontSize=13});

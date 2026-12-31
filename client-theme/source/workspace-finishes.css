@@ -50,6 +50,29 @@
     --dragon-detail: radial-gradient(ellipse 2.8px 1.8px at center,var(--dragon-key) 74%,transparent);
     --dragon-size: 11px 5px;
 }
+[data-dragon-motif=duet] {
+    --dragon-radius: 19px 19px 12px 12px;
+    --dragon-rail-radius: 12px 6px 6px 12px;
+    --dragon-detail: radial-gradient(circle 1px at center, var(--dragon-key) 55%, transparent);
+    --dragon-size: 5px 4px;
+    --dragon-duet-ink: linear-gradient(90deg,transparent 1%,var(--dragon-iris) 23% 48%,var(--dragon-metal) 50%,var(--dragon-glow) 53% 72%,transparent 99%);
+}
+/* In short windows a scrolling code block can pass under the translucent
+   project strip. Protect just that line, above the conversation itself. */
+[data-dragon-chat-host] [data-thread-scroll-footer="true"]:is(
+    [data-dragon-composer][data-dragon-tone],
+    :has([data-dragon-composer][data-dragon-tone])
+):not([data-composer-drag-active],[inert]) {
+    background-image:linear-gradient(to top, var(--color-surface, Canvas) 37px, transparent 70px);
+    /* A full panorama reaches the bottom edge. Ease into its own sampled
+       color over a longer distance, without changing artwork opacity. */
+    &:is([data-dragon-panorama],:has([data-dragon-panorama])) {
+        background-image:linear-gradient(to top, var(--color-surface, Canvas) 37px,
+            color-mix(in srgb,var(--color-surface, Canvas) 88%,transparent) 52px,
+            color-mix(in srgb,var(--color-surface, Canvas) 43%,transparent) 80px,
+            color-mix(in srgb,var(--color-surface, Canvas) 9%,transparent) 116px, transparent 148px);
+    }
+}
 [data-dragon-tone][data-dragon-pixel] {
     --dragon-radius: 5px;
     --dragon-rail-radius: 4px;

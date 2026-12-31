@@ -34,15 +34,24 @@ static class DragonFinish
         var bytes=new byte[image.PixelWidth*image.PixelHeight*4];
         image.CopyPixels(bytes,image.PixelWidth*4,0);
         var scores=new double[24];
+        int purple=0,vermilion=0,sun=0;
         for(int i=0;i<bytes.Length;i+=4){
             double r=bytes[i+2],g=bytes[i+1],b=bytes[i];
             double hi=Math.Max(r,Math.Max(g,b)),lo=Math.Min(r,Math.Min(g,b)),delta=hi-lo;
+            if(bytes[i+3]>=180){
+                if(b>=r+14&&r>=g+4&&b>50&&g<85)purple++;
+                if(r>155&&r>2.3*g&&r>2.3*b)vermilion++;
+                if(r>177&&g>135&&b<86&&r>=g)sun++;
+            }
             if(bytes[i+3]<100||delta<15||hi<40)continue;
             double h=hi==r?(g-b)/delta:hi==g?2+(b-r)/delta:4+(r-g)/delta;
             int n=(int)Math.Round((h+6)*4)%24;
             double w=Math.Sqrt(delta)*(1-Math.Abs(hi+lo-255)/512);
             scores[n]+=w;scores[(n+1)%24]+=w*.6;scores[(n+23)%24]+=w*.6;
         }
+        // A warm subject against a separate indigo ground wants two accents.
+        double total=image.PixelWidth*image.PixelHeight;
+        if(purple>.07*total&&vermilion>.055*total&&sun>.014*total)return "duet";
         int best=0;for(int i=1;i<24;i++)if(scores[i]>scores[best])best=i;
         if(scores[best]==0)return "dawn";
         if(best<=2)return "ember";
@@ -132,6 +141,7 @@ sealed partial class DragonStudio
         Note("自动匹配最接近的深浅双色板，保留客户端原有文字配色。");
         Pick("运行偏好","自动|精细|节能","auto|quality|save",o.Energy,v=>o.Energy=v);
         Note("自动模式在使用电池、远程桌面或低配设备上暂停连续动效，保留静帧。");
+        Row(CommandButton("\uE9D2","优化中心",()=>Build(OptimizePage)));
         if(!showcase)Row(Btn("保存为主题",SaveAsTheme));
     }
 }

@@ -14,6 +14,7 @@ sealed partial class DragonStudio
 {
     void OpenGallery(){
         if(libraryBusy)return;
+        if(preview.PlayingMovie){preview.StopMovie();UpdateMovieButton();}
         var viewer=CreateGalleryViewer();
         viewer.Owner=this;
         viewer.ShowDialog();
@@ -43,7 +44,7 @@ sealed partial class DragonStudio
         var order=new List<int>();
         foreach(int start in seriesStarts)
             for(int n=start;n<start+SeriesLength(start);n++)order.Add(n);
-        int pos=Math.Max(0,order.IndexOf(selectedArt));
+        int pos=Math.Max(0,order.IndexOf(WelcomeCover?welcomeIndex:selectedArt));
         var viewer=new Window{Title="沉浸画册  ·  Codex Dragon",Icon=Icon,
             Background=Contrast?SystemColors.WindowBrush:B("#0A0D16"),FontFamily=FontFamily,FontSize=14,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,WindowState=WindowState.Maximized,
@@ -51,6 +52,7 @@ sealed partial class DragonStudio
             UseLayoutRounding=true,Width=Width,Height=Height};
         viewer.Resources[typeof(Button)]=Resources[typeof(Button)];
         viewer.Resources["FocusRing"]=Resources["FocusRing"];
+        viewer.Resources["FocusInset"]=Resources["FocusInset"];
         var canvas=new Grid{ClipToBounds=true,Background=viewer.Background};
         var painting=new Image{Stretch=Stretch.Uniform};
         RenderOptions.SetBitmapScalingMode(painting,BitmapScalingMode.HighQuality);
@@ -69,15 +71,17 @@ sealed partial class DragonStudio
         canvas.Children.Add(tools);canvas.Children.Add(controls);
         viewer.Content=canvas;
         var clock=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
-        bool ended=false,loading=false;
+        bool ended=false,loading=false,keyboardNavigation=false;
         Action wake=()=>{
+            if(ended)return;
             controls.Opacity=tools.Opacity=1;
             viewer.Cursor=Cursors.Arrow;
-            clock.Stop();if(viewer.IsVisible)clock.Start();
+            clock.Stop();if(viewer.IsVisible&&!Contrast)clock.Start();
         };
         clock.Tick+=delegate{
-            if(controls.IsMouseOver||controls.IsKeyboardFocusWithin||Contrast)return;
-            clock.Stop();controls.Opacity=tools.Opacity=0;viewer.Cursor=Cursors.None;
+            clock.Stop();
+            if(controls.IsMouseOver||keyboardNavigation&&controls.IsKeyboardFocusWithin||Contrast)return;
+            controls.Opacity=tools.Opacity=0;viewer.Cursor=Cursors.None;
         };
         Action<int> move=null;
         Func<string,string,Action,Button> arrow=(icon,label,click)=>{
@@ -87,6 +91,8 @@ sealed partial class DragonStudio
         Add(tray,arrow("\uE76B","上一幅",()=>move(-1)),Dock.Left);
         Add(tray,labels,Dock.Left);
         Add(tray,arrow("\uE76C","下一幅",()=>move(1)),Dock.Left);
+        var movie=new GalleryMotion(this,canvas,detail,wake);
+        Add(tray,movie.Button,Dock.Left);
         var select=CommandButton("\uE73E","试用这套",()=>{viewer.Tag=order[pos];viewer.Close();},true);
         select.Margin=new Thickness(18,0,12,0);select.VerticalAlignment=VerticalAlignment.Center;
         select.ToolTip="回到主题总览试用，不会自动保存    Ctrl+Enter";
@@ -119,8 +125,8 @@ sealed partial class DragonStudio
             int n=order[pos],start=CollectionFor(n);
             string chapter=seriesNames[Array.IndexOf(seriesStarts,start)];
             title.Text=galleryNames[n];
-            detail.Text=(pos+1).ToString("00")+" / "+order.Count+"     "+chapter+
-                (n>=StoriesStart?"  ·  "+StoryStyles[n-StoriesStart]:"");
+            movie.SetSlide(n,(pos+1).ToString("00")+" / "+order.Count+"     "+chapter+
+                (n>=StoriesStart?"  ·  "+StoryStyles[n-StoriesStart]:""));
             AutomationProperties.SetName(painting,title.Text);
             painting.Source=Thumbnail(thumbnailIndex[n],true);
             select.IsEnabled=painting.Source!=null;
@@ -128,13 +134,22 @@ sealed partial class DragonStudio
             wake();load();
         };
         viewer.Loaded+=delegate{if(!ended){wake();load();}};
-        viewer.Closed+=delegate{ended=true;clock.Stop();painting.Source=null;};
-        viewer.MouseMove+=delegate{wake();};
-        viewer.MouseDown+=delegate{wake();};
+        viewer.Activated+=delegate{movie.SetForeground(viewer.WindowState!=WindowState.Minimized);wake();};
+        viewer.Deactivated+=delegate{movie.SetForeground(false);clock.Stop();};
+        viewer.StateChanged+=delegate{movie.SetForeground(viewer.IsActive&&viewer.WindowState!=WindowState.Minimized);};
+        viewer.Closed+=delegate{ended=true;clock.Stop();movie.Close();painting.Source=null;};
+        viewer.MouseMove+=delegate{keyboardNavigation=false;wake();};
+        viewer.PreviewMouseDown+=delegate{keyboardNavigation=false;wake();};
+        controls.MouseLeave+=delegate{wake();};
+        controls.GotKeyboardFocus+=delegate{wake();};
         viewer.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
+            if(e.Key==Key.Tab)keyboardNavigation=true;
             wake();
             if(e.Key==Key.Left||e.Key==Key.PageUp)move(-1);
             else if(e.Key==Key.Right||e.Key==Key.PageDown)move(1);
+            else if(e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.None&&movie.Button.Visibility==Visibility.Visible){
+                if(!e.IsRepeat)movie.Toggle();
+            }
             else if(e.Key==Key.Home)move(-pos);
             else if(e.Key==Key.End)move(order.Count-pos-1);
             else if(e.Key==Key.Escape||e.Key==Key.F8||e.Key==Key.F11){
